@@ -255,18 +255,12 @@ debug_tools:
   # Useful for investigating slow pages, but adds overhead.
   sqlalchemy_record_queries: false
 
-# Application cache backend (Flask-Caching style).
+# Application cache (Flask-Caching is always in-memory; file_path is for app file helpers).
 cache:
-  # Path to the cache directory.
-  # Used by file-based cache backends (e.g. filesystem).
+  # Path to the cache directory (app file cache helpers, not Flask-Caching).
   file_path: 'cache'
 
-  # Cache backend type.
-  # 'simple' stores data in process memory — prefer on Raspberry Pi (avoid filesystem cache on SD).
-  # choices: simple, filesystem, redis, memcached, null
-  type: 'simple'
-
-  # Cache entry lifetime (TTL) in seconds.
+  # Cache entry lifetime (TTL) in seconds for Flask-Caching.
   timeout: 300
 
 # Service / process management hints used by restart helpers.

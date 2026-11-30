@@ -24,6 +24,15 @@ def _rate_limit_key():
         return request.headers.getlist("X-Forwarded-For")[0].split(',')[0].strip()
     return get_remote_address()
 
+
+def resolve_memory_cache_type() -> str:
+    """Имя in-memory backend для Flask-Caching (2.x: SimpleCache, 1.x: simple)."""
+    try:
+        from flask_caching.backends import SimpleCache  # noqa: F401
+        return "SimpleCache"
+    except ImportError:
+        return "simple"
+
 class CRUDMixin(object):
     """Mixin that adds convenience methods for CRUD (create, read, update, delete) operations."""
 

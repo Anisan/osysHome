@@ -1254,14 +1254,12 @@ def getProperty(name:str, data:str = 'value'):
         if not isinstance(name, str) or '.' not in name:
             logger.error('Invalid property name format: %s', name)
             return False
-        obj = name.split(".")[0]
-        prop = name.split(".")[1]
-        obj = objects_storage.getObjectByName(obj)
+        prop = name.split(".", 1)[1]
+        obj = objects_storage.getObjectByName(object_name)
         if obj:
             return obj.getProperty(prop, data)
-        else:
-            logger.error('Object %s not found', name)
-            return None
+        logger.error('Object %s not found', object_name)
+        return None
     except Exception as e:
         logger.exception('getProperty %s: %s',name,e)
     return None

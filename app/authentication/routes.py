@@ -72,15 +72,19 @@ def _process_login(username, password, login_form, register=False):
         obj = addObject(username, "Users", "Administrator")
         user = User(obj)
         user.set_password(password)
-        user.role = 'admin'
-        session.permanent = True
-        login_user(user)
         setProperty(username + ".password", user.password)
         setProperty(username + ".role", 'admin')
         markObjectProtected(username)
 
         from app.utils import initPermissions
         initPermissions()
+
+        obj = getObject(username) or obj
+        user = User(obj)
+        if not user.role:
+            user.role = 'admin'
+        session.permanent = True
+        login_user(user)
 
         security_audit_log(
             'LOGIN_SUCCESS',

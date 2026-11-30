@@ -289,6 +289,13 @@ def initSystemVar():
             from app.core.lib.object import markObjectProtected
             markObjectProtected(users[0].name)
 
+    # Mute-кэш error-rate после появления SystemVar.error_rate_mute
+    try:
+        from app.logging_config import reload_error_rate_mute_cache
+        reload_error_rate_mute_cache()
+    except Exception:
+        pass
+
 
 _SQL_ENDPOINT_PERMISSIONS = {
     "api:select_query": {"get": {"access_roles": ["admin"]}},
