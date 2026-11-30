@@ -72,11 +72,21 @@ def _localized_error_rate_name(logger_name: str) -> str:
 
 
 def _read_mute_dict() -> dict:
-    """Читает SystemVar.error_rate_mute как dict."""
-    try:
-        from app.core.lib.object import getProperty
+    """Читает SystemVar.error_rate_mute как dict.
 
-        raw = getProperty(_ERROR_RATE_MUTE_PROPERTY)
+    Без getProperty: иначе «object not found» → ERROR → этот же handler → рекурсия
+    на раннем старте, пока SystemVar ещё не создан.
+    """
+    try:
+        from app.core.main.ObjectsStorage import objects_storage
+
+        # dict.get — без sync/DB; иначе тихая подгрузка (warning, не ERROR)
+        obj = objects_storage.objects.get('SystemVar')
+        if obj is None:
+            obj = objects_storage.getObjectByName('SystemVar')
+        if not obj:
+            return {}
+        raw = obj.getProperty('error_rate_mute')
         if isinstance(raw, dict):
             return dict(raw)
         if isinstance(raw, str) and raw.strip():
@@ -257,77 +267,79 @@ class ErrorRateNotifyHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         if record.levelno < logging.ERROR:
             return
-        if getattr(self._tls, 'notifying', False):
+        # Весь emit (mute + notify): иначе ERROR из mute/getProperty снова входит сюда
+        if getattr(self._tls, 'handling', False):
             return
 
-        enabled, window_sec, threshold, cooldown_sec = self._settings()
-        if not enabled:
-            return
-
-        key, mute_id, notify_name, notify_description = self._fingerprint(record)
+        self._tls.handling = True
         try:
-            if is_error_rate_muted(mute_id):
+            enabled, window_sec, threshold, cooldown_sec = self._settings()
+            if not enabled:
                 return
-        except Exception:
-            pass
 
-        now = time.monotonic()
-        count = 0
-        with self._lock:
-            stamps = self._streams.get(key)
-            if stamps is None:
-                stamps = collections.deque()
-                self._streams[key] = stamps
-            stamps.append(now)
-            cutoff = now - window_sec
-            while stamps and stamps[0] < cutoff:
-                stamps.popleft()
-            count = len(stamps)
-            self._prune_streams_unlocked(now, window_sec)
-
-        if count < threshold:
-            return
-
-        unread = self._has_unread_notify(notify_name, notify_description)
-        with self._lock:
-            last = self._last_notify_mono.get(key, 0.0)
-            since_last = now - last
-            if unread:
-                # Непрочитано: bump не чаще cooldown_sec
-                if since_last < cooldown_sec:
+            key, mute_id, notify_name, notify_description = self._fingerprint(record)
+            try:
+                if is_error_rate_muted(mute_id):
                     return
-            # После read — новый алерт сразу (без паузы); гонки потоков
-            # схлопнутся в bump через одинаковые name+description в addNotify
-            self._last_notify_mono[key] = now
-            if not unread:
-                # Новый алерт по этому fingerprint — окно сбрасываем
-                self._streams[key] = collections.deque()
+            except Exception:
+                pass
 
-        self._tls.notifying = True
-        try:
-            from app.core.lib.common import addNotify
-            from app.core.lib.constants import CategoryNotify
+            now = time.monotonic()
+            count = 0
+            with self._lock:
+                stamps = self._streams.get(key)
+                if stamps is None:
+                    stamps = collections.deque()
+                    self._streams[key] = stamps
+                stamps.append(now)
+                cutoff = now - window_sec
+                while stamps and stamps[0] < cutoff:
+                    stamps.popleft()
+                count = len(stamps)
+                self._prune_streams_unlocked(now, window_sec)
 
-            addNotify(
-                name=notify_name,
-                description=notify_description,
-                category=CategoryNotify.Warning,
-                source=_ERROR_RATE_NOTIFY_SOURCE,
-                params={
-                    'kind': _ERROR_RATE_NOTIFY_KIND,
-                    'mute_id': mute_id,
-                    'count': count,
-                    'window_sec': int(window_sec),
-                    'threshold': threshold,
-                    'logger': record.name,
-                    'level': record.levelname,
-                },
-            )
-        except Exception:
-            # Не логируем здесь — риск рекурсии через тот же handler
-            pass
+            if count < threshold:
+                return
+
+            unread = self._has_unread_notify(notify_name, notify_description)
+            with self._lock:
+                last = self._last_notify_mono.get(key, 0.0)
+                since_last = now - last
+                if unread:
+                    # Непрочитано: bump не чаще cooldown_sec
+                    if since_last < cooldown_sec:
+                        return
+                # После read — новый алерт сразу (без паузы); гонки потоков
+                # схлопнутся в bump через одинаковые name+description в addNotify
+                self._last_notify_mono[key] = now
+                if not unread:
+                    # Новый алерт по этому fingerprint — окно сбрасываем
+                    self._streams[key] = collections.deque()
+
+            try:
+                from app.core.lib.common import addNotify
+                from app.core.lib.constants import CategoryNotify
+
+                addNotify(
+                    name=notify_name,
+                    description=notify_description,
+                    category=CategoryNotify.Warning,
+                    source=_ERROR_RATE_NOTIFY_SOURCE,
+                    params={
+                        'kind': _ERROR_RATE_NOTIFY_KIND,
+                        'mute_id': mute_id,
+                        'count': count,
+                        'window_sec': int(window_sec),
+                        'threshold': threshold,
+                        'logger': record.name,
+                        'level': record.levelname,
+                    },
+                )
+            except Exception:
+                # Не логируем здесь — риск рекурсии через тот же handler
+                pass
         finally:
-            self._tls.notifying = False
+            self._tls.handling = False
 
 
 def _default_log_directory():

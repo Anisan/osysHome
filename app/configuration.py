@@ -187,7 +187,8 @@ class ConfigLoader(object):
         self.CACHE_FILE_PATH = "cache"  # Замените на путь к вашей папке кеша
         self.CACHE_DEFAULT_TIMEOUT = 300
 
-        self.CACHE_TYPE = 'simple'  # Can be "memcached", "redis", etc.
+        from app.extensions import resolve_memory_cache_type
+        self.CACHE_TYPE = resolve_memory_cache_type()  # всегда in-memory
         self.JWT_ACCESS_TOKEN_EXPIRES = timedelta(10 ** 6)
 
         # Session lifetime (default 31 days, same as Flask default)
@@ -401,7 +402,8 @@ class ConfigLoader(object):
 
         cache_config = self._config_data.get('cache', {})
         self.CACHE_FILE_PATH = os.path.abspath(os.path.join(self.APP_DIR, cache_config.get('file_path', 'cache')))
-        self.CACHE_TYPE = cache_config.get('type', 'simple')
+        from app.extensions import resolve_memory_cache_type
+        self.CACHE_TYPE = resolve_memory_cache_type()  # cache.type из YAML игнорируется
         self.CACHE_DEFAULT_TIMEOUT = cache_config.get('timeout', 300)
 
         service_config = self._config_data.get('service', {})

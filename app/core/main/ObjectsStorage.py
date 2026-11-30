@@ -503,6 +503,8 @@ class ObjectStorage():
     # reload object
     def reload_object(self, object_id):
         self.logger.debug(f"Reload object - id:{object_id}")
+        from app.core.main.ObjectManager import flush_batch_writer_sync
+        flush_batch_writer_sync()
         with session_scope() as session:
             obj = session.query(Object).filter(Object.id == object_id).one_or_none()
             if obj:
@@ -510,6 +512,8 @@ class ObjectStorage():
 
     def reload_objects_by_class(self, class_id):
         self.logger.debug(f"Reload objects by class - id:{class_id}")
+        from app.core.main.ObjectManager import flush_batch_writer_sync
+        flush_batch_writer_sync()
         with session_scope() as session:
             objs = session.query(Object).filter(Object.class_id == class_id).order_by(Object.name).all()
             for obj in objs:
