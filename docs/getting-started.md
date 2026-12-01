@@ -1,10 +1,57 @@
 # Installation & First Run
 
-This section describes how to set up osysHome from scratch — from cloning the repository to logging into the web interface.
+This section describes how to set up osysHome from scratch through to the web UI.
+
+The fastest path is `install.bat` / `install.sh`: they download the core, recommended plugins, create a venv, install dependencies, and write `config.yaml`. No manual `git clone` is required.
 
 ---
 
-## 1. System Requirements
+## Easy install (recommended)
+
+### Prerequisites
+
+| OS | Needed beforehand |
+|----|-------------------|
+| Windows 10+ | Python 3, `curl`, `tar` (built-in) |
+| Linux / macOS | Python 3, `wget`, `unzip` |
+
+Git is **not** required for this method.
+
+### Windows
+
+```bat
+curl -L -o install.bat https://raw.githubusercontent.com/Anisan/osysHome/master/install.bat
+install.bat
+start.bat
+```
+
+The script creates an `osysHome` folder, changes into it, downloads the master archive, and installs dependencies and plugins.
+
+### Linux / macOS
+
+```bash
+wget https://raw.githubusercontent.com/Anisan/osysHome/master/install.sh
+chmod +x install.sh
+./install.sh
+./start.sh
+```
+
+### What the script does
+
+1. Downloads and extracts the osysHome repository  
+2. Creates a `venv` and installs `requirements.txt`  
+3. Downloads plugins: Modules, Objects, Users, Scheduler, wsServer, Dashboard, Docs  
+4. Copies `sample_config.yaml` → `config.yaml`  
+
+Edit `config.yaml` (database, `secret_key`) before production. Then continue from [section 7](#7-first-run) (open the UI).
+
+---
+
+## Manual install
+
+Use the steps below if you want full control or already have a clone of the repository.
+
+### 1. System Requirements
 
 - **Python 3.10 or newer**
 - **Git**
@@ -14,18 +61,18 @@ This section describes how to set up osysHome from scratch — from cloning the 
 
 ---
 
-## 2. Get the Source Code
+### 2. Get the Source Code
 
 ```bash
-git clone https://github.com/your-org/NextGetSmart.git
-cd NextGetSmart
+git clone https://github.com/Anisan/osysHome.git
+cd osysHome
 ```
 
 > If you downloaded an archive — simply extract it and navigate to the project folder.
 
 ---
 
-## 3. Create a Virtual Environment
+### 3. Create a Virtual Environment
 
 It is recommended to install dependencies in an isolated virtual environment:
 
@@ -45,7 +92,7 @@ After activation you will see `(venv)` at the beginning of your terminal prompt.
 
 ---
 
-## 4. Install Dependencies
+### 4. Install Dependencies
 
 ```bash
 pip install -r requirements.txt
@@ -55,7 +102,7 @@ Installation takes 1–5 minutes depending on your internet speed. Once complete
 
 ---
 
-## 5. Prepare Plugin Directory
+### 5. Prepare Plugin Directory
 
 Create the `plugins` directory if it does not exist yet:
 
@@ -67,7 +114,7 @@ mkdir plugins
 
 ---
 
-## 6. Create Configuration File
+### 6. Create Configuration File
 
 Copy the configuration template:
 

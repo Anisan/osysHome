@@ -102,6 +102,34 @@ function updateAllTimeComponents() {
 }
 
 /**
+ * Глобальный тик относительного времени (.time-component) раз в секунду.
+ * Раньше интервал был только на control panel — на admin/HomePack метка
+ * обновлялась лишь при WS и «прыгала» на несколько секунд.
+ */
+function ensureTimeComponentTicker() {
+    if (window.__osysTimeComponentTickerStarted) {
+        return;
+    }
+    window.__osysTimeComponentTickerStarted = true;
+    var tick = function() {
+        updateAllTimeComponents();
+    };
+    tick();
+    window.__osysTimeComponentTicker = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) {
+            tick();
+        }
+    });
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', ensureTimeComponentTicker);
+} else {
+    ensureTimeComponentTicker();
+}
+
+/**
  * Apply changeProperty local timestamp to linked .time-component nodes.
  * Updates data-start-time from msg.changed without writing wall-clock into textContent.
  */

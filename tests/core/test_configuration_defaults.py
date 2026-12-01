@@ -7,6 +7,7 @@ import unittest
 import yaml
 
 from app.configuration import ConfigLoader
+from app.extensions import resolve_memory_cache_type
 
 
 class TestConfigurationDefaults(unittest.TestCase):
@@ -42,7 +43,7 @@ class TestConfigurationDefaults(unittest.TestCase):
             self.assertEqual(loader.DEFAULT_LANGUAGE, "en")
             self.assertEqual(loader.DEFAULT_TIMEZONE, "Europe/Moscow")
             self.assertEqual(loader.APP_PORT, 5000)
-            self.assertEqual(loader.CACHE_TYPE, "simple")
+            self.assertEqual(loader.CACHE_TYPE, resolve_memory_cache_type())
             self.assertEqual(loader.CACHE_DEFAULT_TIMEOUT, 300)
             self.assertFalse(loader.DEBUG_TOOLS_ENABLED)
             self.assertTrue(loader.RATELIMIT_ENABLED)
