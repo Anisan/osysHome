@@ -10,7 +10,7 @@ If you are new to the system, read the documents in this order:
 
 | Step | Document | What you'll learn |
 |------|----------|-------------------|
-| 1 | [Installation & First Run](getting-started.md) | How to deploy the system from scratch |
+| 1 | [Installation & First Run](getting-started.md) | Deploy from scratch (`install.bat` / `install.sh` or manual) |
 | 2 | [Configuration](configuration.md) | How to configure `config.yaml` |
 | 3 | [Core Concepts](core-concepts.md) | What classes, objects, properties, and methods are |
 | 4 | [Property–Plugin Binding](binding.md) | How virtual objects are linked to real physical devices |

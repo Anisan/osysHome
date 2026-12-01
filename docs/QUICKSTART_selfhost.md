@@ -1,15 +1,42 @@
 ## Quickstart for self‑host users (EN)
 
-This guide helps you go from `git clone` to a working osysHome web UI in about 10–15 minutes.
+This guide helps you get a working osysHome web UI in about 10–15 minutes.
 
-### 1. Requirements
+### Easy install (downloads everything)
+
+`install.bat` / `install.sh` fetch the core, recommended plugins, create a venv, install deps, and write `config.yaml`. No prior clone needed.
+
+**Windows** (Python 3, `curl`, `tar`):
+
+```bat
+curl -L -o install.bat https://raw.githubusercontent.com/Anisan/osysHome/master/install.bat
+install.bat
+start.bat
+```
+
+**Linux / macOS** (Python 3, `wget`, `unzip`):
+
+```bash
+wget https://raw.githubusercontent.com/Anisan/osysHome/master/install.sh
+chmod +x install.sh
+./install.sh
+./start.sh
+```
+
+Plugins installed: Modules, Objects, Users, Scheduler, wsServer, Dashboard, Docs. Edit `config.yaml` before production, then open `http://localhost:5000`.
+
+---
+
+### Manual install
+
+#### 1. Requirements
 
 - Python **3.9+** (recommended)
 - Git
 - OS: Linux, Windows 10+, or any system that supports Python and Docker (optional)
 - 512 MB RAM+ (more recommended for plugins)
 
-### 2. Clone and install
+#### 2. Clone and install
 
 ```bash
 git clone https://github.com/Anisan/osysHome.git
@@ -34,18 +61,18 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-### 3. Install recommended plugins (one‑liner)
+#### 3. Install recommended plugins (one‑liner)
 
 These plugins provide core functionality (objects, users, dashboard, scheduler, websockets, etc.).
 
-#### Linux/macOS
+##### Linux/macOS
 
 ```bash
 mkdir -p plugins
 ./scripts/install_recommended_plugins.sh
 ```
 
-#### Windows (PowerShell)
+##### Windows (PowerShell)
 
 ```powershell
 mkdir plugins -ErrorAction SilentlyContinue
@@ -64,7 +91,7 @@ git clone https://github.com/Anisan/osysHome-Dashboard.git plugins/Dashboard
 git clone https://github.com/Anisan/osysHome-Docs.git plugins/Docs
 ```
 
-### 4. Create minimal config
+#### 4. Create minimal config
 
 Copy sample config and adjust it:
 
@@ -93,7 +120,7 @@ database:
 
 For PostgreSQL/MySQL see commented `connection_string` examples in `sample_config.yaml`.
 
-### 5. Run osysHome
+#### 5. Run osysHome
 
 From the project root:
 
@@ -243,16 +270,43 @@ application:
 
 ## Быстрый старт для self‑host пользователей (RU)
 
-Это краткое руководство поможет за 10–15 минут дойти от `git clone` до работающего веб‑интерфейса osysHome.
+Краткое руководство: рабочий веб‑интерфейс osysHome за 10–15 минут.
 
-### 1. Требования
+### Быстрая установка (скрипт всё скачивает сам)
+
+`install.bat` / `install.sh` скачивают ядро, рекомендуемые плагины, создают venv, ставят зависимости и пишут `config.yaml`. Предварительный `git clone` не нужен.
+
+**Windows** (Python 3, `curl`, `tar`):
+
+```bat
+curl -L -o install.bat https://raw.githubusercontent.com/Anisan/osysHome/master/install.bat
+install.bat
+start.bat
+```
+
+**Linux / macOS** (Python 3, `wget`, `unzip`):
+
+```bash
+wget https://raw.githubusercontent.com/Anisan/osysHome/master/install.sh
+chmod +x install.sh
+./install.sh
+./start.sh
+```
+
+Плагины: Modules, Objects, Users, Scheduler, wsServer, Dashboard, Docs. Перед продакшеном отредактируйте `config.yaml`, затем откройте `http://localhost:5000`.
+
+---
+
+### Ручная установка
+
+#### 1. Требования
 
 - Python **3.9+** (рекомендуется)
 - Git
 - ОС: Linux, Windows 10+ или любая, где работает Python и Docker (опционально)
 - От ~512 МБ ОЗУ (больше — лучше, особенно с плагинами)
 
-### 2. Клонирование и установка
+#### 2. Клонирование и установка
 
 ```bash
 git clone https://github.com/Anisan/osysHome.git
@@ -277,18 +331,18 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-### 3. Установка рекомендованных модулей (one‑liner)
+#### 3. Установка рекомендованных модулей (one‑liner)
 
 Эти модули дают основные возможности: объекты, пользователи, панель, планировщик, WebSocket и т.п.
 
-#### Linux/macOS
+##### Linux/macOS
 
 ```bash
 mkdir -p plugins
 ./scripts/install_recommended_plugins.sh
 ```
 
-#### Windows (PowerShell)
+##### Windows (PowerShell)
 
 ```powershell
 mkdir plugins -ErrorAction SilentlyContinue
@@ -307,7 +361,7 @@ git clone https://github.com/Anisan/osysHome-Dashboard.git plugins/Dashboard
 git clone https://github.com/Anisan/osysHome-Docs.git plugins/Docs
 ```
 
-### 4. Создание минимальной конфигурации
+#### 4. Создание минимальной конфигурации
 
 Скопируйте пример конфига и отредактируйте:
 
@@ -336,7 +390,7 @@ database:
 
 Для PostgreSQL/MySQL используйте примеры `connection_string` в `sample_config.yaml`.
 
-### 5. Запуск osysHome
+#### 5. Запуск osysHome
 
 Из корня проекта:
 

@@ -88,6 +88,19 @@ for module in "${!modules[@]}"; do
     rm -f "$zip_file"
 done
 
+# Install plugin dependencies (e.g. plugins/Docs/requirements.txt)
+echo "Installing plugin dependencies..."
+shopt -s nullglob
+for req in plugins/*/requirements.txt; do
+    plugin="$(basename "$(dirname "$req")")"
+    echo "Installing dependencies for plugin: $plugin..."
+    if ! pip install -r "$req"; then
+        echo "Error installing dependencies for plugin: $plugin"
+        exit 1
+    fi
+done
+shopt -u nullglob
+
 # Create the settings file
 echo "Creating the config.yaml file..."
 if ! cp sample_config.yaml config.yaml; then

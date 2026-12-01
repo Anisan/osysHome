@@ -109,6 +109,20 @@ for %%M in (
         :: Clean up the downloaded ZIP file
         del %%A.zip
     )
+    endlocal
+)
+
+:: Install plugin dependencies (e.g. plugins\Docs\requirements.txt)
+echo Installing plugin dependencies...
+for /d %%D in (plugins\*) do (
+    if exist "%%D\requirements.txt" (
+        echo Installing dependencies for plugin: %%~nxD...
+        pip install -r "%%D\requirements.txt"
+        if errorlevel 1 (
+            echo Error installing dependencies for plugin: %%~nxD
+            exit /b 1
+        )
+    )
 )
 
 :: Create the settings file

@@ -1,7 +1,11 @@
 [![Mailing list : test](http://img.shields.io/badge/Telegram-blue.svg?style=for-the-badge&logo=telegram)](https://t.me/osysHome)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Anisan/osysHome)
+[![Publish Docker image](https://github.com/Anisan/osysHome/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Anisan/osysHome/actions/workflows/docker-publish.yml)
+[![Tests](https://github.com/Anisan/osysHome/actions/workflows/tests.yml/badge.svg)](https://github.com/Anisan/osysHome/actions/workflows/tests.yml)
 
 ![header](https://github.com/Anisan/osysHome/blob/master/app/static/assets/images/logo.png?raw=true)
+
+**Language:** **English** | [Русский](README.ru.md)
 
 # osysHome 
 
@@ -15,7 +19,32 @@ osysHome (Object System smartHome) is smart home system developed in Python that
 * Extensibility and integration
 * Built-in documentation
 
-## Install
+## Easy install (recommended)
+
+Scripts download the core, recommended plugins, create a venv, install dependencies, and write `config.yaml`. No prior `git clone` is required.
+
+**Windows** — needs Python 3, `curl`, and `tar` (included in Windows 10+):
+
+```bat
+curl -L -o install.bat https://raw.githubusercontent.com/Anisan/osysHome/master/install.bat
+install.bat
+start.bat
+```
+
+**Linux / macOS** — needs Python 3, `wget`, and `unzip`:
+
+```bash
+wget https://raw.githubusercontent.com/Anisan/osysHome/master/install.sh
+chmod +x install.sh
+./install.sh
+./start.sh
+```
+
+Edit `config.yaml` (database and `secret_key`) before production use.
+
+Installed plugins: Modules, Objects, Users, Scheduler, wsServer, Dashboard, Docs.
+
+## Manual install
 
 * git clone https://github.com/Anisan/osysHome.git
 * cd osysHome
@@ -46,8 +75,8 @@ osysHome (Object System smartHome) is smart home system developed in Python that
 
 ## Start
 
-* Linux: python3 main.py
-* Windows: python main.py
+* Linux: `./start.sh` or `python3 main.py`
+* Windows: `start.bat` or `python main.py`
 
 ## Update
 
