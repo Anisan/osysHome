@@ -2201,7 +2201,11 @@
     });
   </script>
   <script>
-        setInterval(updateAllTimeComponents, 1000);
-        updateAllTimeComponents();
+        if (typeof ensureTimeComponentTicker === 'function') {
+          ensureTimeComponentTicker();
+        } else {
+          setInterval(updateAllTimeComponents, 1000);
+          updateAllTimeComponents();
+        }
   </script>
   {% endblock %}

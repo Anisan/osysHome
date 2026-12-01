@@ -997,6 +997,22 @@
       if (p) propSet.add(p);
     });
 
+    // .time-component links (instant start-time via changeProperty.changed)
+    document.querySelectorAll('[data-time-property]').forEach(function (el) {
+      var p = (el.getAttribute('data-time-property') || '').trim();
+      if (p) propSet.add(p);
+    });
+    document.querySelectorAll('[id^="time:"]').forEach(function (el) {
+      if (!el || !el.id) return;
+      var p = el.id.slice(5); // cut "time:"
+      if (p) propSet.add(p);
+    });
+    document.querySelectorAll('[id^="prop_changed:"]').forEach(function (el) {
+      if (!el || !el.id) return;
+      var p = el.id.slice(13); // cut "prop_changed:"
+      if (p) propSet.add(p);
+    });
+
     // data-prop-attr-* bindings (needs DOM scan, cache it)
     rebuildPropAttrBindings();
     __propAttrBindings.forEach(function (b) {
@@ -1125,7 +1141,7 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['id', 'data-prop-display', 'data-prop-text', 'data-prop-value', 'data-prop-checked']
+      attributeFilter: ['id', 'data-prop-display', 'data-prop-text', 'data-prop-value', 'data-prop-checked', 'data-time-property']
     });
   }
 
