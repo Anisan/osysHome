@@ -34,6 +34,13 @@ from app.core.lib.entity_params import (
 _logger = getLogger('object')
 _UNSET = object()
 
+# Ограниченный пул вместо сырых Thread на каждый setPropertyThread/callMethodThread
+from app.core.MonitoredThreadPool import MonitoredThreadPool
+
+_poolObjectAsync = MonitoredThreadPool(
+    thread_name_prefix="objectAsync",
+)
+
 
 def _get_object_logger(object_name: str):
     """Return a logger adapter bound to an object name.
@@ -918,21 +925,24 @@ def getObjectsByClass(class_name:str, subclasses:bool=True) -> list[ObjectManage
         objects = []
         with session_scope() as session:
             cls = session.query(Class).filter(Class.name == class_name).one_or_none()
-            if cls:
-                objs = session.query(Object).filter(Object.class_id == cls.id).all()
-                for obj in objs:
-                    res = getObject(obj.name)
-                    if res:
-                        objects.append(res)
-                if subclasses:
-                    res = session.query(Class).filter(Class.parent_id == cls.id).all()
-                    for subclass in res:
-                        childs = getObjectsByClass(subclass.name,subclasses)
-                        if childs:
-                            objects += childs
-                return objects
-            else:
+            if cls is None:
                 return None
+            objs = session.query(Object).filter(Object.class_id == cls.id).all()
+            # Имена сразу в Python — до вложенных session_scope / detach
+            object_names = [obj.name for obj in objs]
+            subclass_names = []
+            if subclasses:
+                child_classes = session.query(Class).filter(Class.parent_id == cls.id).all()
+                subclass_names = [c.name for c in child_classes]
+        for name in object_names:
+            res = getObject(name)
+            if res:
+                objects.append(res)
+        for subclass_name in subclass_names:
+            childs = getObjectsByClass(subclass_name, subclasses)
+            if childs:
+                objects += childs
+        return objects
     except Exception as e:
         _logger.exception('getObjectsByClass %s: %s',class_name,e)
     return None
@@ -1366,12 +1376,18 @@ def setPropertyThread(name:str, value, source:str='', save_history:bool=None):
         prop = name.split(".")[1]
         obj = objects_storage.getObjectByName(obj)
         if obj:
-
-            def wrapper():
-                obj.setProperty(prop, value, source, save_history)
-
-            thread = threading.Thread(name="Thread_setProperty_" + name, target=wrapper)
-            thread.start()
+            try:
+                _poolObjectAsync.submit(
+                    obj.setProperty,
+                    f"setProperty_{name}",
+                    prop,
+                    value,
+                    source,
+                    save_history,
+                )
+            except RuntimeError as e:
+                logger.warning('setPropertyThread queue full for %s: %s', name, e)
+                return False
             return True
         else:
             logger.error('Object %s not found', name)
@@ -1568,16 +1584,24 @@ def callMethodThread(name: str, args={}, source:str=''):
         method = name.split(".")[1]
         obj = objects_storage.getObjectByName(object_name)
         if obj:
-
-            def wrapper():
-                obj.callMethod(method, args, source)
-
-            thread = threading.Thread(name="Thread_callMethod_" + name, target=wrapper)
-            thread.start()
+            try:
+                _poolObjectAsync.submit(
+                    obj.callMethod,
+                    f"callMethod_{name}",
+                    method,
+                    args,
+                    source,
+                )
+            except RuntimeError as e:
+                logger.warning('callMethodThread queue full for %s: %s', name, e)
+                return False
+            return True
         else:
             logger.error('Object %s not found', name)
+            return False
     except Exception as e:
         logger.exception('CallMethodThread %s: %s',name,e)
+        return False
 
 def callMethodTimeout(name:str, timeout:int, source:str=''):
     """Schedule a method invocation after a delay.
@@ -1707,6 +1731,7 @@ def setLinkToObject(object_name:str, property_name:str, link:str) -> bool:
                 prop.linked = []
             if link not in prop.linked:
                 prop.linked.append(link)
+                objects_storage.index_add_link(object_name, property_name, link)
                 id = prop.value_id
                 with session_scope() as session:
                     rec = session.query(Value).where(Value.id == id).one_or_none()
@@ -1736,6 +1761,7 @@ def removeLinkFromObject(object_name:str, property_name:str, link:str) -> bool:
             prop: PropertyManager = obj.properties[property_name]
             if prop.linked and link in prop.linked:
                 prop.linked.remove(link)
+                objects_storage.index_remove_link(object_name, property_name, link)
                 id = prop.value_id
                 with session_scope() as session:
                     rec = session.query(Value).where(Value.id == id).one_or_none()
@@ -1750,9 +1776,9 @@ def removeLinkFromObject(object_name:str, property_name:str, link:str) -> bool:
 def getObjectsByLink(link:str) -> list[ObjectManager]:
     """Get objects that have at least one property linked to a module.
 
-    Searches the runtime cache (``objects_storage``). Enumeration syncs
-    missing objects from DB first. A match is any property whose
-    ``linked`` list contains ``link`` (see ``setLinkToObject``).
+    Uses the runtime link index over already-loaded objects
+    (see ``setLinkToObject``). Call ``objects_storage.ensure_all_loaded()``
+    first if a complete set is required.
 
     Args:
         link (str): Module / plugin link name
@@ -1762,11 +1788,20 @@ def getObjectsByLink(link:str) -> list[ObjectManager]:
             On error returns None.
     """
     try:
+        seen = set()
         result = []
+        for om, _prop in objects_storage.get_properties_by_link_index(link):
+            if om.name not in seen:
+                seen.add(om.name)
+                result.append(om)
+        if result:
+            return result
+        # Fallback: полный обход кэша (индекс мог быть пуст до первой индексации)
         for obj in objects_storage.values():
             for prop in obj.properties.values():
                 if prop.linked and link in prop.linked:
                     result.append(obj)
+                    objects_storage.index_add_link(obj.name, prop.name, link)
                     break
         return result
     except Exception as e:

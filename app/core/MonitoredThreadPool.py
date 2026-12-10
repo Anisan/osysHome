@@ -481,6 +481,12 @@ class AdaptiveThreadPoolRouter:
 
         self._owner_states: Dict[str, OwnerPoolState] = {}
         self._lock = threading.Lock()
+        # Coalesce при overload: ключ → последняя отложенная задача
+        self._coalesce_pending: Dict[str, dict] = {}
+        self._coalesce_lock = threading.Lock()
+        self._coalesce_drain_scheduled = False
+        self._coalesced_total = 0
+        self._coalesce_dropped = 0
 
     @staticmethod
     def _percentile(sorted_values: list[float], percentile: float) -> float:
@@ -610,6 +616,59 @@ class AdaptiveThreadPoolRouter:
                 else:
                     state.preferred_pool = "safe"
 
+    def _schedule_coalesce_drain(self) -> None:
+        with self._coalesce_lock:
+            if self._coalesce_drain_scheduled:
+                return
+            self._coalesce_drain_scheduled = True
+
+        def _drain():
+            time.sleep(0.05)
+            try:
+                while True:
+                    with self._coalesce_lock:
+                        if not self._coalesce_pending:
+                            self._coalesce_drain_scheduled = False
+                            return
+                        # Берём снимок ключей; каждое значение — последнее
+                        items = list(self._coalesce_pending.items())
+                        self._coalesce_pending.clear()
+                    for key, payload in items:
+                        try:
+                            self.submit(
+                                payload["fn"],
+                                payload.get("task_id"),
+                                payload.get("owner"),
+                                *payload.get("args", ()),
+                                ignore_owner_limit=payload.get("ignore_owner_limit", False),
+                                coalesce_key=key,
+                                **payload.get("kwargs", {}),
+                            )
+                        except RuntimeError:
+                            # Снова overload — вернём в pending и выйдем
+                            with self._coalesce_lock:
+                                if key not in self._coalesce_pending:
+                                    self._coalesce_pending[key] = payload
+                                self._coalesce_drain_scheduled = False
+                            self._schedule_coalesce_drain()
+                            return
+                        except Exception as ex:
+                            _logger.exception(
+                                "Coalesce drain failed for key %s: %s", key, ex
+                            )
+                    time.sleep(0.02)
+            finally:
+                with self._coalesce_lock:
+                    if self._coalesce_pending:
+                        self._coalesce_drain_scheduled = False
+                        self._schedule_coalesce_drain()
+                    else:
+                        self._coalesce_drain_scheduled = False
+
+        threading.Thread(
+            target=_drain, daemon=True, name=f"{self._name}.coalesceDrain"
+        ).start()
+
     def submit(
         self,
         fn: Callable,
@@ -617,8 +676,9 @@ class AdaptiveThreadPoolRouter:
         owner: Optional[str] = None,
         *args,
         ignore_owner_limit: bool = False,
+        coalesce_key: Optional[str] = None,
         **kwargs
-    ) -> concurrent.futures.Future:
+    ) -> Optional[concurrent.futures.Future]:
         owner_key = owner or "unknown"
         state = self._get_owner_state(owner_key)
         pool_name = self._select_pool_name(owner_key, state)
@@ -667,6 +727,30 @@ class AdaptiveThreadPoolRouter:
                         continue
                     raise
 
+            if last_error and coalesce_key:
+                # Не теряем событие: сохраняем последнее значение по ключу
+                with self._coalesce_lock:
+                    replaced = coalesce_key in self._coalesce_pending
+                    self._coalesce_pending[coalesce_key] = {
+                        "fn": fn,
+                        "task_id": task_id,
+                        "owner": owner,
+                        "args": args,
+                        "kwargs": kwargs,
+                        "ignore_owner_limit": ignore_owner_limit,
+                    }
+                    self._coalesced_total += 1
+                    if replaced:
+                        self._coalesce_dropped += 1
+                with self._lock:
+                    state.inflight = max(0, state.inflight - 1)
+                self._schedule_coalesce_drain()
+                _logger.warning(
+                    "Task '%s' coalesced for key '%s' (owner=%s) due to overload",
+                    task_id, coalesce_key, owner_key,
+                )
+                return None
+
             if last_error:
                 raise last_error
             raise RuntimeError(f"Unable to submit task '{task_id}' for owner '{owner_key}'")
@@ -692,6 +776,10 @@ class AdaptiveThreadPoolRouter:
                 }
                 for name, s in self._owner_states.items()
             }
+        with self._coalesce_lock:
+            coalesce_pending = len(self._coalesce_pending)
+            coalesced_total = self._coalesced_total
+            coalesce_dropped = self._coalesce_dropped
         return {
             "router_name": self._name,
             "routing_thresholds": {
@@ -704,6 +792,11 @@ class AdaptiveThreadPoolRouter:
                 "p40_ms": round(self._last_p40_ms, 3),
                 "p80_ms": round(self._last_p80_ms, 3),
                 "p95_ms": round(self._last_p95_ms, 3),
+            },
+            "coalesce": {
+                "pending": coalesce_pending,
+                "total": coalesced_total,
+                "dropped_superseded": coalesce_dropped,
             },
             "safe_pool": self._safe_pool.get_monitoring_stats(),
             "medium_pool": self._medium_pool.get_monitoring_stats(),

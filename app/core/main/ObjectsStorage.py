@@ -37,49 +37,22 @@ from app.logging_config import getLogger
 from app.core.main.PluginsHelper import plugins
 
 
-class _RuntimeObjectMap(dict):
-    """Runtime cache map; full enumeration syncs missing objects from DB."""
-
-    __slots__ = ("_storage",)
-
-    def __init__(self, storage: "ObjectStorage"):
-        super().__init__()
-        self._storage = storage
-
-    def _sync_for_enumeration(self) -> None:
-        self._storage.sync_missing()
-
-    def keys(self):
-        self._sync_for_enumeration()
-        return super().keys()
-
-    def values(self):
-        self._sync_for_enumeration()
-        return super().values()
-
-    def items(self):
-        self._sync_for_enumeration()
-        return super().items()
-
-    def __iter__(self):
-        self._sync_for_enumeration()
-        return super().__iter__()
-
-    def __len__(self):
-        self._sync_for_enumeration()
-        return super().__len__()
-
-
 class ObjectStorage():
     def __init__(self):
         self.logger = getLogger('object_storage')
-        self.objects = _RuntimeObjectMap(self)
+        # Обычный dict: enumeration по RAM без полного sync_missing на каждый items/len.
+        # Полная синхронизация — через sync_missing / sync_cache / preload.
+        self.objects = {}
         self.stats = {}
         self.name_lock_global = threading.Lock()
         self.name_lock = {}
         self.clean_objects = {}
         self.reactive_loop_count = 0
         self.preload_progress = None
+        # Runtime-индексы (обновляются при load/reload/remove)
+        self._index_by_class = {}  # class_name -> set[object_name]
+        self._index_by_link = {}  # link -> set[(object_name, property_name)]
+        self._index_lock = threading.RLock()
 
         self._stop_event = threading.Event()
         self._preload_stop_event = threading.Event()
@@ -99,15 +72,87 @@ class ObjectStorage():
             om._lifecycle_running = False
 
     def invoke_lifecycle_all(self, hook: str) -> None:
-        for _, om in list(dict.items(self.objects)):
+        for _, om in list(self.objects.items()):
             self._invoke_lifecycle(om, hook)
+
+    def _touch_stats(self, name: str) -> None:
+        """Обновить счётчики get без глобальной сериализации."""
+        stats = self.stats.get(name)
+        if stats is None:
+            self.stats[name] = {'count_get': 1, 'last_get': get_now_to_utc()}
+            return
+        stats['count_get'] = stats.get('count_get', 0) + 1
+        stats['last_get'] = get_now_to_utc()
+
+    def _index_remove_object(self, name: str) -> None:
+        with self._index_lock:
+            for class_name, names in list(self._index_by_class.items()):
+                if name in names:
+                    names.discard(name)
+                    if not names:
+                        del self._index_by_class[class_name]
+            for link, entries in list(self._index_by_link.items()):
+                filtered = {e for e in entries if e[0] != name}
+                if filtered:
+                    self._index_by_link[link] = filtered
+                else:
+                    del self._index_by_link[link]
+
+    def _index_add_object(self, om: ObjectManager) -> None:
+        """Зарегистрировать объект в индексах class/link."""
+        with self._index_lock:
+            for class_name in getattr(om, 'parents', None) or []:
+                self._index_by_class.setdefault(class_name, set()).add(om.name)
+            # класс самого объекта — первый parent обычно; также description class
+            for prop_name, prop in (om.properties or {}).items():
+                linked = getattr(prop, 'linked', None) or []
+                for link in linked:
+                    self._index_by_link.setdefault(link, set()).add((om.name, prop_name))
+
+    def get_objects_by_class_index(self, class_name: str) -> list:
+        """Быстрый lookup по индексу классов (только уже загруженные объекты)."""
+        with self._index_lock:
+            names = list(self._index_by_class.get(class_name, ()))
+        return [self.objects[n] for n in names if n in self.objects]
+
+    def get_properties_by_link_index(self, link: str) -> list:
+        """Быстрый lookup свойств по link (только загруженный кэш)."""
+        with self._index_lock:
+            entries = list(self._index_by_link.get(link, ()))
+        result = []
+        for obj_name, prop_name in entries:
+            om = self.objects.get(obj_name)
+            if om and prop_name in om.properties:
+                result.append((om, om.properties[prop_name]))
+        return result
+
+    def index_add_link(self, object_name: str, property_name: str, link: str) -> None:
+        with self._index_lock:
+            self._index_by_link.setdefault(link, set()).add((object_name, property_name))
+
+    def index_remove_link(self, object_name: str, property_name: str, link: str) -> None:
+        with self._index_lock:
+            entries = self._index_by_link.get(link)
+            if not entries:
+                return
+            entries.discard((object_name, property_name))
+            if not entries:
+                del self._index_by_link[link]
 
     def _replace_object_manager(self, session, obj: Object) -> ObjectManager:
         old_om = self.objects.get(obj.name)
         if old_om:
             self._invoke_lifecycle(old_om, "onStop")
+            self._index_remove_object(obj.name)
+            try:
+                from app.core.lib.execute import invalidate_method_code_cache
+                for mname in list(old_om.methods.keys()):
+                    invalidate_method_code_cache(f"<Method:{old_om.name}.{mname}>")
+            except Exception:
+                pass
         om = self._createObjectManager(session, obj)
         self.objects[obj.name] = om
+        self._index_add_object(om)
         om.clear_runtime()
         self._invoke_lifecycle(om, "onInit")
         return om
@@ -118,6 +163,7 @@ class ObjectStorage():
         else:
             om = self._createObjectManager(session, obj)
             self.objects[obj.name] = om
+            self._index_add_object(om)
             self._invoke_lifecycle(om, "onInit")
         if obj.name not in self.stats:
             self.stats[obj.name] = {
@@ -134,45 +180,60 @@ class ObjectStorage():
             try:
                 now = datetime.now()
 
-                object_keys = list(dict.keys(self.objects))
+                object_keys = list(self.objects.keys())
                 if not object_keys:
                     self._stop_event.wait(60)
                     continue
 
                 self.logger.debug("Check objects for clean history")
 
-                for key, obj in dict.items(self.objects):
+                for key, obj in list(self.objects.items()):
                     if self.clean_objects.get(key) is None or now.date() > self.clean_objects.get(key,{}).get("dt").date():
                         res = obj.cleanHistory()
                         count_deleted = 0
                         for name, item in res.items():
-                            if item["deleted"] > 0:
-                                self.logger.info(f'Clean history {key}.{name} (history - {item["history"]} days). Count deleted:{item["deleted"]}')
-                            count_deleted += item["deleted"]
-                        self.clean_objects[key] = {"dt": now, "count": count_deleted, "result":res}
+                            deleted = item.get("deleted", 0)
+                            opt_del = item.get("optimized_deleted", 0)
+                            opt_ins = item.get("optimized_inserted", 0)
+                            if deleted > 0 or opt_del > 0 or opt_ins > 0:
+                                self.logger.info(
+                                    'Clean history %s.%s (history - %s days). '
+                                    'Deleted:%s optimized_del:%s optimized_ins:%s',
+                                    key, name, item.get("history"), deleted, opt_del, opt_ins,
+                                )
+                            count_deleted += deleted + opt_del
+                        self.clean_objects[key] = {"dt": now, "count": count_deleted, "result": res}
                         break
             except Exception as e:
                 self.logger.exception(f'Error in clean task: {e}', exc_info=True)
             self._stop_event.wait(60.0)
 
     def getObjectByName(self, name: str) -> ObjectManager:
+        # Fast path: cache hit без глобальных блокировок
+        om = self.objects.get(name)
+        if om is not None:
+            self._touch_stats(name)
+            return om
+
         with self.name_lock_global:
             if name not in self.name_lock:
                 self.name_lock[name] = threading.Condition()
             condition = self.name_lock[name]
 
         with condition:
-            if name in self.objects:
-                self.stats[name]['count_get'] = self.stats[name]['count_get'] + 1
-                self.stats[name]['last_get'] = get_now_to_utc()
-                return self.objects[name]
+            om = self.objects.get(name)
+            if om is not None:
+                self._touch_stats(name)
+                return om
 
             with session_scope() as session:
                 obj = session.query(Object).filter_by(name=name).one_or_none()
-                if obj:
+                obj_name = getattr(obj, "name", None) if obj is not None else None
+                if obj is not None and isinstance(obj_name, str) and obj_name:
                     om = self._createObjectManager(session, obj)
-                    self.objects[obj.name] = om
-                    self.stats[obj.name] = {'count_get':1, 'last_get': get_now_to_utc()}
+                    self.objects[obj_name] = om
+                    self._index_add_object(om)
+                    self.stats[obj_name] = {'count_get': 1, 'last_get': get_now_to_utc()}
                     self._invoke_lifecycle(om, "onInit")
                     condition.notify_all()
                     return self.objects[name]
@@ -186,17 +247,34 @@ class ObjectStorage():
     def values(self):
         return self.objects.values()
 
+    def ensure_all_loaded(self) -> int:
+        """Явно подгрузить все объекты из БД в runtime-кэш. Возвращает число новых."""
+        return self.sync_missing()
+
     def getCleanerStat(self):
         stats = []
         for key, item in self.clean_objects.items():
             obj = self.getObjectByName(key)
+            details = item.get("result") or {}
+            opt_deleted = 0
+            opt_inserted = 0
+            days_deleted = 0
+            for prop_stat in details.values():
+                if not isinstance(prop_stat, dict):
+                    continue
+                days_deleted += int(prop_stat.get("deleted") or 0)
+                opt_deleted += int(prop_stat.get("optimized_deleted") or 0)
+                opt_inserted += int(prop_stat.get("optimized_inserted") or 0)
             stats.append({
                 'id': obj.object_id,
                 'name': obj.name,
                 'description': obj.description,
-                'cleared':item["dt"],
-                'count':item["count"],
-                'details': item["result"]
+                'cleared': item["dt"],
+                'count': item["count"],
+                'days_deleted': days_deleted,
+                'optimized_deleted': opt_deleted,
+                'optimized_inserted': opt_inserted,
+                'details': details,
             })
         return stats
 
@@ -330,14 +408,33 @@ class ObjectStorage():
         Returns:
         ObjectManager: Object manager for given object
         """
-        self.logger.debug(f"Create object manager - {obj.name}")
+        obj_name = getattr(obj, "name", None)
+        if not isinstance(obj_name, str) or not obj_name:
+            raise TypeError(
+                f"ObjectManager requires obj.name as non-empty str, got {obj_name!r}"
+            )
+        self.logger.debug("Create object manager - %s", obj_name)
         om = ObjectManager(obj)
         # load properties
         properties = self._getPropertiesClass(session, obj.class_id, [])
         property_obj = session.query(Property).filter(Property.object_id == obj.id).all()
         properties = properties + property_obj
+
+        # Пакетная загрузка Value для объекта (вместо N запросов по имени свойства)
+        values_by_name = {}
+        all_values = session.query(Value).filter(Value.object_id == obj.id).all()
+        for val in all_values:
+            values_by_name.setdefault(val.name, []).append(val)
+
+        # Пакетная загрузка Method по method_id свойств
+        method_ids = {prop.method_id for prop in properties if prop.method_id}
+        methods_by_id = {}
+        if method_ids:
+            for method in session.query(Method).filter(Method.id.in_(list(method_ids))).all():
+                methods_by_id[method.id] = method
+
         for prop in properties:
-            values = session.query(Value).filter(Value.object_id == obj.id, Value.name == prop.name).all()
+            values = values_by_name.get(prop.name) or []
             if values:
                 value = values[0]
                 if len(values) > 1:
@@ -354,7 +451,7 @@ class ObjectStorage():
 
             pm = PropertyManager(obj.id, prop, value, obj.name)
             if prop.method_id:
-                method = session.query(Method).filter(Method.id == prop.method_id).one_or_none()
+                method = methods_by_id.get(prop.method_id)
                 if method:
                     pm.bindMethod(method.name)
                 else:
@@ -371,15 +468,23 @@ class ObjectStorage():
             if method.name not in group_methods:
                 group_methods[method.name] = []
             group_methods[method.name].append(method)
+
+        # Пакетная загрузка Class для owner имён
+        class_ids = {
+            m.class_id for group in group_methods.values() for m in group if m.class_id
+        }
+        class_names_by_id = {}
+        if class_ids:
+            for cls in session.query(Class).filter(Class.id.in_(list(class_ids))).all():
+                class_names_by_id[cls.id] = cls.name
+
         for _, group in group_methods.items():
             if len(group) > 1:
                 group = self.methodsSort(group)
             group = [row2dict(item) for item in group]
             for item in group:
                 if item['class_id']:
-                    cls = session.query(Class).filter(Class.id == item['class_id']).one_or_none()
-                    if cls:
-                        item['owner'] = cls.name
+                    item['owner'] = class_names_by_id.get(item['class_id']) or obj.name
                 else:
                     item['owner'] = obj.name
             mm = MethodManager(group)
@@ -436,6 +541,7 @@ class ObjectStorage():
         self.logger.debug(f"Remove object - name:{object_name}")
         if object_name in self.objects:
             self._invoke_lifecycle(self.objects[object_name], "onStop")
+            self._index_remove_object(object_name)
             del self.objects[object_name]
             if object_name in self.stats:
                 del self.stats[object_name]
@@ -446,6 +552,7 @@ class ObjectStorage():
         self.logger.debug(f"Rename object - {old_name} -> {new_name}")
         if old_name in self.objects:
             self._invoke_lifecycle(self.objects[old_name], "onStop")
+            self._index_remove_object(old_name)
             del self.objects[old_name]
         if old_name in self.stats:
             del self.stats[old_name]
@@ -474,6 +581,7 @@ class ObjectStorage():
                     continue
                 om = self._createObjectManager(session, obj)
                 self.objects[obj.name] = om
+                self._index_add_object(om)
                 if obj.name not in self.stats:
                     self.stats[obj.name] = {'count_get': 1, 'last_get': get_now_to_utc()}
                 self._invoke_lifecycle(om, "onInit")
@@ -487,7 +595,7 @@ class ObjectStorage():
         with session_scope() as session:
             db_names = {name for (name,) in session.query(Object.name).all()}
         removed = 0
-        for name in list(dict.keys(self.objects)):
+        for name in list(self.objects.keys()):
             if name not in db_names:
                 self.remove_object(name)
                 removed += 1
@@ -577,8 +685,11 @@ class ObjectStorage():
 
     def clear(self):
         self.logger.info("Clear storage")
-        dict.clear(self.objects)
+        self.objects.clear()
         self.stats.clear()
+        with self._index_lock:
+            self._index_by_class.clear()
+            self._index_by_link.clear()
         self.sync_cache()
 
     def changeObject(self, event, object_name, property_name, method_name, new_value):

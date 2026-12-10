@@ -45,7 +45,7 @@ class TestBatchWriterLatency(unittest.TestCase):
     """Мок session_scope: меряет накладные расходы BatchWriter (не диск)."""
 
     def setUp(self):
-        self._session_scope_patcher = patch("app.core.main.ObjectManager.session_scope")
+        self._session_scope_patcher = patch("app.core.main.batch_writer.session_scope")
         mock_session_scope = self._session_scope_patcher.start()
         self.mock_db = MagicMock()
         # История: query().filter().all() → нет дубликатов
@@ -55,9 +55,9 @@ class TestBatchWriterLatency(unittest.TestCase):
         ctx.__exit__.return_value = None
         mock_session_scope.return_value = ctx
         self._stats = [
-            patch("app.core.main.ObjectManager.writeCoreSystemStatsMetric"),
-            patch("app.core.main.ObjectManager.incrementCoreSystemStatsMetric"),
-            patch("app.core.main.ObjectManager.flushBufferedCoreSystemStatsMetrics"),
+            patch("app.core.main.batch_writer.writeCoreSystemStatsMetric"),
+            patch("app.core.main.batch_writer.incrementCoreSystemStatsMetric"),
+            patch("app.core.main.batch_writer.flushBufferedCoreSystemStatsMetrics"),
         ]
         for p in self._stats:
             p.start()
@@ -187,12 +187,12 @@ class TestBatchWriterHistorySqlite(unittest.TestCase):
         def db_session_scope():
             yield self.db.session
 
-        self._scope = patch("app.core.main.ObjectManager.session_scope", db_session_scope)
+        self._scope = patch("app.core.main.batch_writer.session_scope", db_session_scope)
         self._scope.start()
         self._stats = [
-            patch("app.core.main.ObjectManager.writeCoreSystemStatsMetric"),
-            patch("app.core.main.ObjectManager.incrementCoreSystemStatsMetric"),
-            patch("app.core.main.ObjectManager.flushBufferedCoreSystemStatsMetrics"),
+            patch("app.core.main.batch_writer.writeCoreSystemStatsMetric"),
+            patch("app.core.main.batch_writer.incrementCoreSystemStatsMetric"),
+            patch("app.core.main.batch_writer.flushBufferedCoreSystemStatsMetrics"),
         ]
         for p in self._stats:
             p.start()

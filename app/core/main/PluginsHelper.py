@@ -50,6 +50,12 @@ def registerPlugins(app):
             except Exception as ex:
                 _logger.exception(ex)
 
+    try:
+        from app.core.lib.common import invalidate_modules_by_action_cache
+        invalidate_modules_by_action_cache()
+    except Exception:
+        pass
+
     # Регистрируем контекстный процессор
     @app.context_processor
     def inject_sidebar():
@@ -149,6 +155,11 @@ def start_plugins():
         plugin.initialization()
         if 'cycle' in plugin.actions:
             plugin.start_cycle()
+    try:
+        from app.core.lib.common import invalidate_modules_by_action_cache
+        invalidate_modules_by_action_cache()
+    except Exception:
+        pass
 
 
 def stop_plugins():
@@ -157,3 +168,8 @@ def stop_plugins():
         plugin = plugin_info["instance"]
         if 'cycle' in plugin.actions:
             plugin.stop_cycle()
+    try:
+        from app.core.lib.common import invalidate_modules_by_action_cache
+        invalidate_modules_by_action_cache()
+    except Exception:
+        pass

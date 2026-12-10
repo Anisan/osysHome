@@ -70,8 +70,15 @@ class TestBatchWriter(unittest.TestCase):
     def setUp(self):
         """Настройка перед каждым тестом"""
         # Не писать в реальную БД (value_id=1 = SystemVar.Started в app.db)
-        self._session_scope_patcher = patch('app.core.main.ObjectManager.session_scope')
+        self._session_scope_patcher = patch('app.core.main.batch_writer.session_scope')
         mock_session_scope = self._session_scope_patcher.start()
+        self._metric_patchers = [
+            patch('app.core.main.batch_writer.writeCoreSystemStatsMetric'),
+            patch('app.core.main.batch_writer.incrementCoreSystemStatsMetric'),
+            patch('app.core.main.batch_writer.flushBufferedCoreSystemStatsMetrics'),
+        ]
+        for _mp in self._metric_patchers:
+            _mp.start()
         mock_db_session = MagicMock()
         mock_ctx = MagicMock()
         mock_ctx.__enter__.return_value = mock_db_session
@@ -84,6 +91,8 @@ class TestBatchWriter(unittest.TestCase):
         """Очистка после каждого теста"""
         self.batch_writer.shutdown(wait=True)
         self._session_scope_patcher.stop()
+        for _mp in getattr(self, '_metric_patchers', []):
+            _mp.stop()
         time.sleep(0.2)  # Даем время на завершение потоков
     
     def test_batch_writer_initialization(self):
@@ -184,7 +193,7 @@ class TestPropertyManager(unittest.TestCase):
         
         self.object_id = 1
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_property_manager_init_with_value(self, mock_now):
         """Тест инициализации PropertyManager с значением"""
         mock_now.return_value = datetime.datetime.now()
@@ -197,7 +206,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertEqual(prop_manager.object_id, self.object_id)
         self.assertEqual(prop_manager.value, "test_value")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_property_manager_init_without_value(self, mock_now):
         """Тест инициализации PropertyManager без значения"""
         mock_now.return_value = datetime.datetime.now()
@@ -207,7 +216,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertEqual(prop_manager.value_id, None)
         self.assertIsNone(prop_manager.value)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_property_manager_params_parsing(self, mock_now):
         """Тест парсинга параметров из JSON"""
         mock_now.return_value = datetime.datetime.now()
@@ -231,7 +240,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertEqual(prop_manager.default_value, "default")
         self.assertTrue(prop_manager.read_only)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_int(self, mock_now):
         """Тест декодирования значения типа int"""
         mock_now.return_value = datetime.datetime.now()
@@ -244,7 +253,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertIsNone(prop_manager._decodeValue(""))
         self.assertIsNone(prop_manager._decodeValue(None))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_int_with_constraints(self, mock_now):
         """Тест декодирования int с ограничениями min/max"""
         mock_now.return_value = datetime.datetime.now()
@@ -265,7 +274,7 @@ class TestPropertyManager(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("101")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_float(self, mock_now):
         """Тест декодирования значения типа float"""
         mock_now.return_value = datetime.datetime.now()
@@ -277,7 +286,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertEqual(prop_manager._decodeValue("0.0"), 0.0)
         self.assertIsNone(prop_manager._decodeValue(""))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_float_with_decimals(self, mock_now):
         """Тест округления float до указанного количества знаков"""
         mock_now.return_value = datetime.datetime.now()
@@ -289,7 +298,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertEqual(prop_manager._decodeValue("3.14159"), 3.14)
         self.assertEqual(prop_manager._decodeValue("2.999"), 3.0)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_float_with_constraints(self, mock_now):
         """Тест декодирования float с ограничениями min/max"""
         mock_now.return_value = datetime.datetime.now()
@@ -308,7 +317,7 @@ class TestPropertyManager(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("100.1")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_str_with_regexp(self, mock_now):
         """Тест декодирования строки с регулярным выражением"""
         mock_now.return_value = datetime.datetime.now()
@@ -327,7 +336,7 @@ class TestPropertyManager(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("ABC-12")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_bool(self, mock_now):
         """Тест декодирования значения типа bool"""
         mock_now.return_value = datetime.datetime.now()
@@ -353,7 +362,7 @@ class TestPropertyManager(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("invalid")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_enum(self, mock_now):
         """Тест декодирования значения типа enum"""
         mock_now.return_value = datetime.datetime.now()
@@ -372,7 +381,7 @@ class TestPropertyManager(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("3")
 
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_color(self, mock_now):
         """Тест декодирования значения типа color"""
         mock_now.return_value = datetime.datetime.now()
@@ -388,7 +397,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertIn("rgb", value)
         self.assertIn("xy", value)
 
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_color_read_format_hex(self, mock_now):
         """Тест выдачи значения color в read_format=hex"""
         mock_now.return_value = datetime.datetime.now()
@@ -402,7 +411,7 @@ class TestPropertyManager(unittest.TestCase):
         value = prop_manager.getValue()
         self.assertTrue(isinstance(value, str) and value.startswith("#"))
 
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_color_format_output_value_xy(self, mock_now):
         """Тест форматирования color для выдачи в read_format=xy"""
         mock_now.return_value = datetime.datetime.now()
@@ -419,7 +428,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertIn("y", value)
         self.assertNotIn("rgb", value)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_dict(self, mock_now):
         """Тест декодирования значения типа dict"""
         mock_now.return_value = datetime.datetime.now()
@@ -437,7 +446,7 @@ class TestPropertyManager(unittest.TestCase):
         result2 = prop_manager._decodeValue(test_dict)
         self.assertEqual(result2, test_dict)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_decode_value_list(self, mock_now):
         """Тест декодирования значения типа list"""
         mock_now.return_value = datetime.datetime.now()
@@ -455,8 +464,8 @@ class TestPropertyManager(unittest.TestCase):
         result2 = prop_manager._decodeValue(test_list)
         self.assertEqual(result2, test_list)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     def test_set_value_read_only(self, mock_user, mock_now):
         """Тест установки значения в read-only свойство"""
         mock_now.return_value = datetime.datetime.now()
@@ -468,9 +477,9 @@ class TestPropertyManager(unittest.TestCase):
         with self.assertRaises(PermissionError):
             prop_manager.setValue("new_value")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_set_value(self, mock_batch_writer, mock_user, mock_now):
         """Тест установки значения"""
         now = datetime.datetime.now()
@@ -488,7 +497,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertEqual(prop_manager.count_write, 1)
         self.assertGreaterEqual(mock_batch_writer.add.call_count, 1)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_get_value(self, mock_now):
         """Тест получения значения"""
         mock_now.return_value = datetime.datetime.now()
@@ -499,7 +508,7 @@ class TestPropertyManager(unittest.TestCase):
         self.assertEqual(value, "test_value")
         self.assertEqual(prop_manager.count_read, 1)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_get_value_with_default(self, mock_now):
         """Тест получения значения по умолчанию"""
         mock_now.return_value = datetime.datetime.now()
@@ -511,7 +520,7 @@ class TestPropertyManager(unittest.TestCase):
         value = prop_manager.getValue()
         self.assertEqual(value, "default")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_encode_value(self, mock_now):
         """Тест кодирования значения в строку"""
         mock_now.return_value = datetime.datetime.now()
@@ -538,7 +547,7 @@ class TestPropertyManager(unittest.TestCase):
         prop_manager.value = None
         self.assertEqual(prop_manager._encodeValue(), "None")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_property_value_property(self, mock_now):
         """Тест property value (getter/setter)"""
         mock_now.return_value = datetime.datetime.now()
@@ -555,8 +564,8 @@ class TestPropertyManager(unittest.TestCase):
             prop_manager.value = "new_value"
             mock_set.assert_called_once_with("new_value")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.convert_utc_to_local')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.convert_utc_to_local')
     def test_to_dict(self, mock_convert, mock_now):
         """Тест преобразования в словарь"""
         now = datetime.datetime.now()
@@ -602,7 +611,7 @@ class TestMethodManager(unittest.TestCase):
         self.assertIsNone(method_manager.executed)
         self.assertIsNone(method_manager.source)
     
-    @patch('app.core.main.ObjectManager.convert_utc_to_local')
+    @patch('app.core.main.method_manager.convert_utc_to_local')
     def test_to_dict(self, mock_convert):
         """Тест преобразования в словарь"""
         now = datetime.datetime.now()
@@ -637,7 +646,7 @@ class TestObjectManager(unittest.TestCase):
         self.mock_object.name = "test_object"
         self.mock_object.description = "Test Object"
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_object_manager_init(self, mock_now):
         """Тест инициализации ObjectManager"""
         mock_now.return_value = datetime.datetime.now()
@@ -650,14 +659,17 @@ class TestObjectManager(unittest.TestCase):
         self.assertEqual(len(obj_manager.properties), 0)
         self.assertEqual(len(obj_manager.methods), 0)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     @patch('app.core.main.ObjectManager.current_user')
+    @patch('app.core.main.property_manager.session_scope')
     @patch('app.core.main.ObjectManager.session_scope')
-    @patch('app.core.main.ObjectManager._batch_writer')
-    def test_set_property(self, mock_batch_writer, mock_session, mock_user, mock_now):
+    @patch('app.core.main.property_manager._batch_writer')
+    def test_set_property(self, mock_batch_writer, mock_session, mock_session_pm, mock_user, mock_user_pm, mock_now):
         """Тест установки свойства"""
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
+        mock_user_pm.username = mock_user.username
         
         # Мокируем сессию БД
         mock_session.return_value.__enter__.return_value = MagicMock()
@@ -680,12 +692,14 @@ class TestObjectManager(unittest.TestCase):
         self.assertTrue(result)
         self.assertIn("test_prop", obj_manager.properties)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     @patch('app.core.main.ObjectManager.current_user')
-    def test_set_property_validation_error(self, mock_user, mock_now):
+    def test_set_property_validation_error(self, mock_user, mock_user_pm, mock_now):
         """Тест установки свойства с ошибкой валидации"""
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
+        mock_user_pm.username = mock_user.username
         
         obj_manager = ObjectManager(self.mock_object)
         
@@ -714,12 +728,14 @@ class TestObjectManager(unittest.TestCase):
         
         self.assertIn("greater than maximum ", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     @patch('app.core.main.ObjectManager.current_user')
-    def test_get_property(self, mock_user, mock_now):
+    def test_get_property(self, mock_user, mock_user_pm, mock_now):
         """Тест получения свойства"""
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
+        mock_user_pm.username = mock_user.username
         
         obj_manager = ObjectManager(self.mock_object)
         
@@ -746,19 +762,21 @@ class TestObjectManager(unittest.TestCase):
         self.assertEqual(value, "test_value")
 
     @patch('app.core.lib.common.is_datetime_in_range', return_value=False)
-    @patch('app.core.main.ObjectManager.convert_utc_to_local', side_effect=lambda x: x)
-    @patch('app.core.main.ObjectManager.convert_local_to_utc', side_effect=lambda x: x)
+    @patch('app.core.main.property_manager.convert_utc_to_local', side_effect=lambda x: x)
+    @patch('app.core.main.property_manager.convert_local_to_utc', side_effect=lambda x: x)
     @patch('app.core.main.ObjectManager.session_scope')
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     @patch('app.core.main.ObjectManager.current_user')
     def test_color_history_uses_read_format(
-        self, mock_user, mock_now, mock_session, mock_convert_local, mock_convert_utc, mock_in_range
+        self, mock_user, mock_user_pm, mock_now, mock_session, mock_convert_local, mock_convert_utc, mock_in_range
     ):
         """История color возвращает значения в read_format, а не canonical"""
         from app.core.lib.converters.color_value import encode
 
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
+        mock_user_pm.username = mock_user.username
         mock_session.return_value.__enter__.return_value = MagicMock()
         mock_session.return_value.__exit__.return_value = None
 
@@ -798,12 +816,14 @@ class TestObjectManager(unittest.TestCase):
         self.assertTrue(history[0]["value"].startswith("#"))
         self.assertNotIn("rgb", history[0]["value"])
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     @patch('app.core.main.ObjectManager.current_user')
-    def test_get_property_default_value(self, mock_user, mock_now):
+    def test_get_property_default_value(self, mock_user, mock_user_pm, mock_now):
         """Тест получения свойства с default_value"""
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
+        mock_user_pm.username = mock_user.username
         
         obj_manager = ObjectManager(self.mock_object)
         
@@ -842,12 +862,14 @@ class TestObjectManager(unittest.TestCase):
         value = obj_manager.getProperty("test_prop")
         self.assertEqual(value, 75)  # Используется значение из БД, а не default_value
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     @patch('app.core.main.ObjectManager.current_user')
-    def test_get_property_default_value_str(self, mock_user, mock_now):
+    def test_get_property_default_value_str(self, mock_user, mock_user_pm, mock_now):
         """Тест получения свойства типа str с default_value"""
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
+        mock_user_pm.username = mock_user.username
         
         obj_manager = ObjectManager(self.mock_object)
         
@@ -868,12 +890,14 @@ class TestObjectManager(unittest.TestCase):
         value = obj_manager.getProperty("status")
         self.assertEqual(value, "initialized")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     @patch('app.core.main.ObjectManager.current_user')
-    def test_get_property_default_value_enum(self, mock_user, mock_now):
+    def test_get_property_default_value_enum(self, mock_user, mock_user_pm, mock_now):
         """Тест получения свойства типа enum с default_value"""
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
+        mock_user_pm.username = mock_user.username
         
         obj_manager = ObjectManager(self.mock_object)
         
@@ -903,12 +927,14 @@ class TestObjectManager(unittest.TestCase):
         text = obj_manager.getProperty("mode", "text")
         self.assertEqual(text, "Off")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     @patch('app.core.main.ObjectManager.current_user')
-    def test_update_property(self, mock_user, mock_now):
+    def test_update_property(self, mock_user, mock_user_pm, mock_now):
         """Тест обновления свойства"""
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
+        mock_user_pm.username = mock_user.username
         
         obj_manager = ObjectManager(self.mock_object)
         
@@ -938,12 +964,14 @@ class TestObjectManager(unittest.TestCase):
         
         self.assertTrue(result)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
     @patch('app.core.main.ObjectManager.current_user')
-    def test_update_property_validation_error(self, mock_user, mock_now):
+    def test_update_property_validation_error(self, mock_user, mock_user_pm, mock_now):
         """Тест обновления свойства с ошибкой валидации"""
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
+        mock_user_pm.username = mock_user.username
         
         obj_manager = ObjectManager(self.mock_object)
         
@@ -971,7 +999,7 @@ class TestObjectManager(unittest.TestCase):
         
         self.assertFalse(result)  # Должно вернуть False из-за ошибки валидации
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_set_permission(self, mock_now):
         """Тест установки прав доступа"""
         mock_now.return_value = datetime.datetime.now()
@@ -984,7 +1012,7 @@ class TestObjectManager(unittest.TestCase):
         self.assertTrue(object.__getattribute__(obj_manager, "__inited"))
         self.assertEqual(object.__getattribute__(obj_manager, "__permissions"), permissions)
 
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_get_param_object_property_method(self, mock_now):
         """getParam: params объекта, свойства и метода."""
         mock_now.return_value = datetime.datetime.now()
@@ -1056,8 +1084,8 @@ class TestSetPropertyWithDate(unittest.TestCase):
     def setUp(self):
         """Настройка перед каждым тестом"""
         self._timezone_patches = [
-            patch('app.core.main.ObjectManager.convert_local_to_utc', side_effect=lambda x: x),
-            patch('app.core.main.ObjectManager.convert_utc_to_local', side_effect=lambda x: x),
+            patch('app.core.main.property_manager.convert_local_to_utc', side_effect=lambda x: x),
+            patch('app.core.main.property_manager.convert_utc_to_local', side_effect=lambda x: x),
         ]
         for p in self._timezone_patches:
             p.start()
@@ -1096,10 +1124,10 @@ class TestSetPropertyWithDate(unittest.TestCase):
         for p in reversed(self._timezone_patches):
             p.stop()
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager.session_scope')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager.session_scope')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_set_property_with_date(self, mock_batch_writer, mock_session, mock_user, mock_now):
         """Тест установки значения с указанной датой"""
         # Устанавливаем текущее время
@@ -1129,10 +1157,10 @@ class TestSetPropertyWithDate(unittest.TestCase):
         # Проверяем, что был вызван batch_writer
         self.assertTrue(mock_batch_writer.add.called)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager.session_scope')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager.session_scope')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_set_property_with_older_date_history_only(self, mock_batch_writer, mock_session, mock_user, mock_now):
         """Тест установки значения с датой старше текущей - должно обновиться только история"""
         # Устанавливаем текущее время
@@ -1174,9 +1202,9 @@ class TestSetPropertyWithDate(unittest.TestCase):
         self.assertTrue(history_only_calls)
         self.assertEqual(history_only_calls[0].changed, older_date)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager.session_scope')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager.session_scope')
     def test_set_property_with_date_saves_to_history(self, mock_session, mock_user, mock_now):
         """Тест сохранения в историю с указанной датой"""
         current_time = datetime.datetime(2024, 1, 20, 12, 0, 0)
@@ -1204,9 +1232,9 @@ class TestSetPropertyWithDate(unittest.TestCase):
         self.assertEqual(prop_manager.value, "new_value")
         self.assertEqual(prop_manager.changed, specified_date)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager.session_scope')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.batch_writer.session_scope')
     def test_set_property_with_same_date_and_source_updates_history(self, mock_session_scope, mock_user, mock_now):
         """Тест обновления существующей записи истории при совпадении даты и source"""
         current_time = datetime.datetime(2024, 1, 20, 12, 0, 0)
@@ -1234,22 +1262,23 @@ class TestSetPropertyWithDate(unittest.TestCase):
         mock_db_session.commit = MagicMock()
         
         # Настраиваем session_scope для возврата мокированной сессии
-        # session_scope используется как context manager, поэтому возвращаем объект с __enter__ и __exit__
         mock_session_context = MagicMock()
         mock_session_context.__enter__ = MagicMock(return_value=mock_db_session)
         mock_session_context.__exit__ = MagicMock(return_value=None)
-        # session_scope должен возвращать context manager при вызове
         mock_session_scope.return_value = mock_session_context
         
         # Используем реальный BatchWriter для тестирования логики
         from app.core.main.ObjectManager import BatchWriter
-        batch_writer = BatchWriter(flush_interval=0.1)
-        
-        # Временно заменяем глобальный _batch_writer
         import app.core.main.ObjectManager as om_module
-        original_batch_writer = om_module._batch_writer
+        import app.core.main.property_manager as pm_module
+        import app.core.main.batch_writer as bw_module
+
+        batch_writer = BatchWriter(flush_interval=0.1)
+        originals = (om_module._batch_writer, pm_module._batch_writer, bw_module._batch_writer)
         self._clear_global_batch_writer()
         om_module._batch_writer = batch_writer
+        pm_module._batch_writer = batch_writer
+        bw_module._batch_writer = batch_writer
         
         try:
             obj_manager = ObjectManager(self.mock_object)
@@ -1279,14 +1308,13 @@ class TestSetPropertyWithDate(unittest.TestCase):
             # Проверяем, что commit был вызван
             self.assertTrue(mock_db_session.commit.called)
         finally:
-            # Восстанавливаем оригинальный batch_writer
-            om_module._batch_writer = original_batch_writer
+            om_module._batch_writer, pm_module._batch_writer, bw_module._batch_writer = originals
             batch_writer.shutdown(wait=True)
             time.sleep(0.2)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager.session_scope')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.batch_writer.session_scope')
     def test_set_property_with_same_date_different_source_creates_new_history(self, mock_session_scope, mock_user, mock_now):
         """Тест создания новой записи истории при другом source, но той же дате"""
         current_time = datetime.datetime(2024, 1, 20, 12, 0, 0)
@@ -1321,11 +1349,15 @@ class TestSetPropertyWithDate(unittest.TestCase):
         # Используем реальный BatchWriter
         from app.core.main.ObjectManager import BatchWriter
         import app.core.main.ObjectManager as om_module
+        import app.core.main.property_manager as pm_module
+        import app.core.main.batch_writer as bw_module
 
         batch_writer = BatchWriter(flush_interval=0.1)
-        original_batch_writer = om_module._batch_writer
+        originals = (om_module._batch_writer, pm_module._batch_writer, bw_module._batch_writer)
         self._clear_global_batch_writer()
         om_module._batch_writer = batch_writer
+        pm_module._batch_writer = batch_writer
+        bw_module._batch_writer = batch_writer
 
         try:
             obj_manager = ObjectManager(self.mock_object)
@@ -1356,14 +1388,14 @@ class TestSetPropertyWithDate(unittest.TestCase):
             self.assertEqual(existing_history.source, "old_source")
             self.assertTrue(mock_db_session.commit.called)
         finally:
-            om_module._batch_writer = original_batch_writer
+            om_module._batch_writer, pm_module._batch_writer, bw_module._batch_writer = originals
             batch_writer.shutdown(wait=True)
             time.sleep(0.2)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager.session_scope')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager.session_scope')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_set_property_without_date_uses_current_time(self, mock_batch_writer, mock_session, mock_user, mock_now):
         """Тест установки значения без указания даты - должна использоваться текущая дата"""
         current_time = datetime.datetime(2024, 1, 20, 12, 0, 0)

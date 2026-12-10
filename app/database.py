@@ -2,6 +2,7 @@
 """Database module, including the SQLAlchemy database object and DB-related utilities."""
 import time
 import random
+import threading
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from flask_login import current_user
@@ -84,7 +85,22 @@ def reference_col(tablename, nullable=False, pk_name='id', **kwargs):
 
 
 # define the database
-engine = create_engine(Config.SQLALCHEMY_DATABASE_URI, pool_size=Config.SQLALCHEMY_POOL_SIZE, max_overflow=Config.SQLALCHEMY_POOL_SIZE + 10)
+_is_sqlite = 'sqlite' in (Config.SQLALCHEMY_DATABASE_URI or '')
+_engine_kwargs = {
+    'pool_size': Config.SQLALCHEMY_POOL_SIZE,
+    'max_overflow': Config.SQLALCHEMY_POOL_SIZE + 10,
+}
+if not _is_sqlite:
+    # Внешние СУБД: проверять соединения и пересоздавать после простоя
+    _engine_kwargs['pool_pre_ping'] = True
+    _engine_kwargs['pool_recycle'] = int(
+        getattr(Config, 'SQLALCHEMY_POOL_RECYCLE', None) or 280
+    )
+else:
+    # SQLite: таймаут ожидания блокировки (секунды)
+    _engine_kwargs['connect_args'] = {'timeout': 30}
+
+engine = create_engine(Config.SQLALCHEMY_DATABASE_URI, **_engine_kwargs)
 
 # SQLite PRAGMA из config.yaml (database.sqlite.*); WAL по умолчанию
 _SQLITE_JOURNAL_MODES = {'DELETE', 'TRUNCATE', 'PERSIST', 'MEMORY', 'WAL', 'OFF'}
@@ -128,6 +144,8 @@ if 'sqlite' in Config.SQLALCHEMY_DATABASE_URI:
 Base.metadata.create_all(engine)
 Base.metadata.bind = engine
 DBSession = sessionmaker(bind=engine)
+# Один scoped_session на процесс (не создавать factory на каждый вызов)
+_ScopedSession = scoped_session(DBSession)
 
 logger = getLogger('session')
 
@@ -148,9 +166,29 @@ def model_exists(model_class):
     # return model_class.metadata.tables[model_class.__tablename__].exists(engine)
 
 def getSession():
-    session_obj = scoped_session(DBSession)
-    session = session_obj()
-    return session
+    """Return a thread-local session from the module-level scoped_session."""
+    return _ScopedSession()
+
+
+# Глубина вложенности session_scope в текущем потоке (общий scoped_session).
+_session_scope_depth = threading.local()
+
+
+def _scope_depth() -> int:
+    return getattr(_session_scope_depth, "depth", 0)
+
+
+def _scope_depth_inc() -> int:
+    depth = _scope_depth() + 1
+    _session_scope_depth.depth = depth
+    return depth
+
+
+def _scope_depth_dec() -> int:
+    depth = max(0, _scope_depth() - 1)
+    _session_scope_depth.depth = depth
+    return depth
+
 
 @contextmanager
 def session_scope():
@@ -158,22 +196,29 @@ def session_scope():
     >>> with session_scope() as session:
     >>>     session.query(...)
     :return: the session for accessing the database.
+
+    Reentrant in the same thread: nested scopes share one session;
+    commit/close/remove run only on the outermost exit.
+    Any exception rolls back and is re-raised (errors are not swallowed).
     """
-    session_obj = scoped_session(DBSession)
-    session = session_obj()
+    session = _ScopedSession()
+    depth = _scope_depth_inc()
     try:
         yield session
-        session.commit()
-    except exc.OperationalError:
-        session.rollback()
-        time.sleep(0.5 + random.random())
-        session.commit()
+        if depth == 1:
+            session.commit()
     except Exception as e:
-        session.rollback()
+        try:
+            session.rollback()
+        except Exception:
+            pass
         logger.exception('No commit has been made, due to the following error: {}'.format(e))
-        raise e
+        raise
     finally:
-        session.close()
+        remaining = _scope_depth_dec()
+        if remaining == 0:
+            session.close()
+            _ScopedSession.remove()
 
 
 def row2dict(row, timezone: str = None):

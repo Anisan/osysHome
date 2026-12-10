@@ -262,6 +262,17 @@ def getModule(name: str):
         return None
     return plugins[name]["instance"]
 
+
+_modules_by_action_cache: dict = {}
+_modules_by_action_lock = threading.Lock()
+
+
+def invalidate_modules_by_action_cache() -> None:
+    """Сбросить кэш getModulesByAction (после start/stop/register плагинов)."""
+    with _modules_by_action_lock:
+        _modules_by_action_cache.clear()
+
+
 def getModulesByAction(action: str):
     """List plugin instances that advertise a given action.
 
@@ -271,7 +282,18 @@ def getModulesByAction(action: str):
     Returns:
         list: Plugin instances whose ``actions`` include ``action``.
     """
-    return [module["instance"] for _, module in plugins.items() if action in module["instance"].actions]
+    with _modules_by_action_lock:
+        cached = _modules_by_action_cache.get(action)
+        if cached is not None:
+            return list(cached)
+    result = [
+        module["instance"]
+        for _, module in plugins.items()
+        if action in module["instance"].actions
+    ]
+    with _modules_by_action_lock:
+        _modules_by_action_cache[action] = tuple(result)
+    return list(result)
 
 
 def callPluginFunction(plugin: str, func: str, args=None):

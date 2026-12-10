@@ -24,7 +24,7 @@ class TestStepValidation(unittest.TestCase):
         """Настройка перед каждым тестом"""
         self.object_id = 1
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_int_step_validation_basic(self, mock_now):
         """Тест базовой валидации step для int"""
         mock_now.return_value = datetime.datetime.now()
@@ -54,7 +54,7 @@ class TestStepValidation(unittest.TestCase):
             prop_manager._decodeValue("37")
         self.assertIn("not aligned with step", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_int_step_validation_custom_base(self, mock_now):
         """Тест валидации step с пользовательской базой"""
         mock_now.return_value = datetime.datetime.now()
@@ -83,7 +83,7 @@ class TestStepValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("20")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_float_step_validation(self, mock_now):
         """Тест валидации step для float"""
         mock_now.return_value = datetime.datetime.now()
@@ -113,7 +113,7 @@ class TestStepValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("1.7")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_step_validation_skipped_on_init(self, mock_now):
         """Тест, что step валидация пропускается при init=True"""
         mock_now.return_value = datetime.datetime.now()
@@ -140,7 +140,7 @@ class TestAllowedValues(unittest.TestCase):
         """Настройка перед каждым тестом"""
         self.object_id = 1
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_allowed_values_int(self, mock_now):
         """Тест allowed_values для int"""
         mock_now.return_value = datetime.datetime.now()
@@ -168,7 +168,7 @@ class TestAllowedValues(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("100")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_allowed_values_float(self, mock_now):
         """Тест allowed_values для float"""
         mock_now.return_value = datetime.datetime.now()
@@ -192,7 +192,7 @@ class TestAllowedValues(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("1.2")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_allowed_values_str(self, mock_now):
         """Тест allowed_values для str"""
         mock_now.return_value = datetime.datetime.now()
@@ -216,7 +216,7 @@ class TestAllowedValues(unittest.TestCase):
             prop_manager._decodeValue("purple")
         self.assertIn("not in allowed values", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_allowed_values_skipped_for_enum(self, mock_now):
         """Тест, что allowed_values игнорируется для enum (используется enum_values)"""
         mock_now.return_value = datetime.datetime.now()
@@ -249,9 +249,9 @@ class TestRateLimit(unittest.TestCase):
         """Настройка перед каждым тестом"""
         self.object_id = 1
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_rate_limit_prevents_fast_changes(self, mock_batch_writer, mock_user, mock_now):
         """Тест, что rate_limit предотвращает быстрые изменения"""
         base_time = datetime.datetime(2025, 1, 1, 12, 0, 0)
@@ -287,9 +287,9 @@ class TestRateLimit(unittest.TestCase):
         self.assertIn("can be changed only once per", str(context.exception))
         self.assertIn("5", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_rate_limit_allows_after_timeout(self, mock_batch_writer, mock_user, mock_now):
         """Тест, что rate_limit разрешает изменения после таймаута"""
         base_time = datetime.datetime(2025, 1, 1, 12, 0, 0)
@@ -318,9 +318,9 @@ class TestRateLimit(unittest.TestCase):
         prop_manager.setValue(1)
         self.assertEqual(prop_manager.value, 1)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_rate_limit_bypass(self, mock_batch_writer, mock_user, mock_now):
         """Тест обхода rate_limit с параметром bypass_rate_limit"""
         base_time = datetime.datetime(2025, 1, 1, 12, 0, 0)
@@ -357,8 +357,8 @@ class TestDependsOn(unittest.TestCase):
         """Настройка перед каждым тестом"""
         self.object_id = 1
     
-    @patch('app.core.main.ObjectManager.session_scope')
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.session_scope')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_depends_on_simple_equals(self, mock_now, mock_session):
         """Тест простой зависимости с условием equals"""
         mock_now.return_value = datetime.datetime.now()
@@ -416,8 +416,8 @@ class TestDependsOn(unittest.TestCase):
             obj_manager._validate_dependencies("power", 50, prop_power.params['depends_on'])
         self.assertIn("depends on", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.session_scope')
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.session_scope')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_depends_on_greater_than(self, mock_now, mock_session):
         """Тест зависимости с условием greater_than"""
         mock_now.return_value = datetime.datetime.now()
@@ -462,8 +462,8 @@ class TestDependsOn(unittest.TestCase):
             obj_manager._validate_dependencies("fan_speed", 100, dependency)
         self.assertIn("Temperature must be above 15", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.session_scope')
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.session_scope')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_depends_on_multiple_dependencies(self, mock_now, mock_session):
         """Тест множественных зависимостей"""
         mock_now.return_value = datetime.datetime.now()
@@ -529,7 +529,7 @@ class TestDependsOn(unittest.TestCase):
 class TestCombinedValidations(unittest.TestCase):
     """Тесты комбинаций различных валидаций"""
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_step_and_allowed_values(self, mock_now):
         """Тест комбинации step и allowed_values"""
         mock_now.return_value = datetime.datetime.now()
