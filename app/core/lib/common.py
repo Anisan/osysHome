@@ -340,15 +340,59 @@ def _callSystemVarHook(method_name: str, args: Optional[dict] = None, source: st
         _logger.exception("SystemVar.%s failed", method_name)
 
 
+def get_say_destination(args: Optional[dict] = None) -> Optional[str]:
+    """Вернуть ``destination`` из args ``say``/``playSound`` (или устаревший ``target``).
+
+    Пустое значение / отсутствие ключа = широковещание всем подписчикам.
+    """
+    if not isinstance(args, dict):
+        return None
+    dest = args.get("destination")
+    if dest is None or dest == "":
+        dest = args.get("target")
+    if dest is None or dest == "":
+        return None
+    return str(dest).strip() or None
+
+
+def destination_matches(args: Optional[dict] = None, *names: str) -> bool:
+    """Проверить, должен ли подписчик обработать ``say``/``playSound``.
+
+    - Без ``destination`` — True (широковещание, как раньше).
+    - С ``destination`` — True, если он совпадает с одним из ``names``
+      или имеет вид ``Name:...`` / ``Name/...`` (например ``TelegramBot:123``).
+
+    Подписчики с action ``say`` / ``playsound`` обязаны вызывать эту проверку
+    (или эквивалент) и игнорировать чужие destination.
+    """
+    dest = get_say_destination(args)
+    if not dest:
+        return True
+    dest_l = dest.lower()
+    for name in names:
+        n = (name or "").strip().lower()
+        if not n:
+            continue
+        if dest_l == n or dest_l.startswith(n + ":") or dest_l.startswith(n + "/"):
+            return True
+    return False
+
+
 def say(message: str, level: int = 0, args: dict = None):
-    """Broadcast text-to-speech to plugins with the ``say`` action.
+    """Отправить текст на озвучку подписчикам с action ``say``.
 
     Args:
-        message (str): Text to speak.
-        level (int, optional): Priority or volume level (plugin-specific).
+        message (str): Текст для озвучки / вывода.
+        level (int, optional): Приоритет/уровень (зависит от плагина).
             Defaults to 0.
-        args (Optional[dict]): Extra options; ``source`` defaults to
-            ``osysHome``.
+        args (Optional[dict]): Доп. параметры:
+            - ``source`` — кто вызвал (по умолчанию ``osysHome``);
+            - ``destination`` — куда вывести ответ. Если задан, подписчики
+              должны озвучить **только** туда (браузер, Telegram, voice-терминал
+              и т.п.). Без ``destination`` — широковещание, как раньше.
+              Примеры: ``admin``, ``browser``, ``TelegramBot``,
+              ``TelegramBot:123456``, ``wsServer``, ``house``, id терминала.
+            - прочие ключи плагинов (``voice``, ``image``, ``speech_url`` …).
     """
     source = args.get("source", "osysHome") if args else "osysHome"
     # LastSay не пишем здесь — при необходимости SystemVar.onSay
@@ -367,13 +411,14 @@ def say(message: str, level: int = 0, args: dict = None):
 
 
 def playSound(file_name: str, level: int = 0, args: dict = None):
-    """Play a media file on plugins with the ``playsound`` action.
+    """Воспроизвести файл у подписчиков с action ``playsound``.
 
     Args:
-        file_name (str): Path or URL of the media file.
-        level (int, optional): Priority or volume level (plugin-specific).
+        file_name (str): Путь или URL аудиофайла.
+        level (int, optional): Приоритет/уровень (зависит от плагина).
             Defaults to 0.
-        args (Optional[dict]): Extra options passed to each plugin.
+        args (Optional[dict]): Доп. параметры; тот же контракт ``destination``,
+            что у :func:`say` — воспроизводить только на указанном приёмнике.
     """
     source = args.get("source", "osysHome") if args else "osysHome"
     _callSystemVarHook(

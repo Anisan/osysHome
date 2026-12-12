@@ -244,25 +244,24 @@ class BasePlugin:
         pass
 
     def say(self, message: str, level: int = 0, args=None) -> None:
-        """Outputs a message to the system when called in a module with `action="say"`.
-
-        This function processes and displays messages through the system's output channels.
-        The module must have `action="say"` configuration to properly handle these calls.
+        """Handles system TTS/output when the module has ``action="say"``.
 
         Args:
-            message (str): The text message to be displayed/output
-            level (int, optional): Message importance level
-            args (dict, optional): Additional parameters for message formatting containing:
-                - 'target': Output destination (e.g., 'console', 'log', 'gui')
-                - 'format': Message formatting options
-                - Any module-specific arguments
+            message (str): Text to speak or display.
+            level (int, optional): Priority / importance level.
+            args (dict, optional): Extra options:
+                - ``source``: caller id (e.g. ``Assist``, ``osysHome``)
+                - ``destination``: where to play — if set, handle **only** when
+                  it matches this plugin (or ``Plugin:id``). Use
+                  ``destination_matches(args, self.name, ...)`` from
+                  ``app.core.lib.common``. No destination = broadcast.
+                - ``speech_url``: optional pre-synthesized audio URL
+                - plugin-specific keys (``voice``, ``image``, …)
+                - legacy alias: ``target`` (same as ``destination``)
 
         Notes:
-            - Message routing depends on system configuration
-            - Higher levels may trigger additional system reactions
-            - The function typically blocks until output is complete
-            - For async operation, use separate threading
-
+            Ignore calls whose ``destination`` is meant for another channel
+            (browser vs Telegram vs house speakers vs voice terminal).
         """
         pass
 
