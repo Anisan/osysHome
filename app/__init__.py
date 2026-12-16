@@ -372,6 +372,11 @@ def _resolve_public_access(view_func, http_method):
 def _is_public_endpoint(request):
     if request.endpoint in _PUBLIC_ENDPOINTS:
         return True
+    endpoint = request.endpoint or ''
+    # Статика плагинов (Blueprint static: "<name>.static") должна быть доступна
+    # до авторизации — иначе публичные страницы не получат свои JS/CSS.
+    if endpoint.endswith('.static'):
+        return True
     view_func = current_app.view_functions.get(request.endpoint)
     return _resolve_public_access(view_func, request.method)
 
