@@ -290,6 +290,7 @@ class TestCoreApiInvalidatesTreeCache(unittest.TestCase):
         with patch('app.core.lib.object.Object') as ObjectModel, \
              patch('app.core.lib.object.objects_storage') as storage, \
              patch('app.core.lib.object.invalidate_objects_tree_cache') as inv, \
+             patch('app.core.lib.object.isObjectProtected', return_value=False), \
              patch('app.database.db') as db, \
              patch('app.core.lib.object_db.delete_object_from_db', return_value='Gone'):
             ObjectModel.query.filter.return_value.one_or_none.return_value = MagicMock(id=1)
@@ -306,6 +307,7 @@ class TestCoreApiInvalidatesTreeCache(unittest.TestCase):
         with patch('app.core.lib.object.session_scope') as scope, \
              patch('app.core.lib.object.objects_storage') as storage, \
              patch('app.core.lib.object.invalidate_objects_tree_cache') as inv, \
+             patch('app.core.lib.object.isObjectProtected', return_value=False), \
              patch('app.core.lib.object.getProperty', return_value=None):
             session = MagicMock()
             scope.return_value.__enter__.return_value = session

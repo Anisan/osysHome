@@ -60,7 +60,9 @@ class TestCustomFunctionRegistry(unittest.TestCase):
     def test_reload_with_precompiled_skips_recompile(self):
         self.registry._rebuild_all([])
         bindings = {'helper': lambda: 1}
-        with patch.object(self.registry, '_compile_one') as mock_compile:
+        with patch.object(self.registry, '_compile_one') as mock_compile, \
+             patch.object(self.registry, '_rebuild_intelli_unlocked'), \
+             patch.object(self.registry, '_rebuild_lsp_prelude_unlocked'):
             ok = self.registry._reload_one(
                 {'name': 'x', 'code': 'def helper():\n    return 1\n'},
                 precompiled=bindings,
