@@ -486,9 +486,10 @@ class TestMigrateValuesForPropertyTypeChange(ObjectDbSQLiteTestCase):
 
 
 class TestDeleteObjectApi(ObjectDbSQLiteTestCase):
+    @patch('app.core.lib.object.isObjectProtected', return_value=False)
     @patch('app.core.lib.object.objects_storage')
     @patch('app.core.lib.object_db.clearScheduledJob')
-    def test_delete_object_removes_from_db_and_runtime(self, _mock_clear, mock_storage):
+    def test_delete_object_removes_from_db_and_runtime(self, _mock_clear, mock_storage, _mock_protected):
         from app.core.lib.object import deleteObject
 
         obj = self._add_full_object('to_delete')
@@ -502,9 +503,10 @@ class TestDeleteObjectApi(ObjectDbSQLiteTestCase):
         self.assertEqual(History.query.count(), 0)
         mock_storage.remove_object.assert_called_once_with('to_delete')
 
+    @patch('app.core.lib.object.isObjectProtected', return_value=False)
     @patch('app.core.lib.object.objects_storage')
     @patch('app.core.lib.object_db.clearScheduledJob')
-    def test_keeps_other_object_when_deleting_one(self, _mock_clear, mock_storage):
+    def test_keeps_other_object_when_deleting_one(self, _mock_clear, mock_storage, _mock_protected):
         from app.core.lib.object import deleteObject
 
         self._add_full_object('to_delete')
@@ -529,7 +531,8 @@ class TestDeleteObjectApi(ObjectDbSQLiteTestCase):
         self.assertEqual(Value.query.filter(Value.object_id == kept.id).count(), 2)
         mock_storage.remove_object.assert_called_once_with('to_delete')
 
-    def test_delete_object_returns_false_when_missing(self):
+    @patch('app.core.lib.object.isObjectProtected', return_value=False)
+    def test_delete_object_returns_false_when_missing(self, _mock_protected):
         from app.core.lib.object import deleteObject
 
         self.assertFalse(deleteObject('missing'))
