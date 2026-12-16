@@ -216,7 +216,10 @@ class TestSystemStatsCommonApi(unittest.TestCase):
     @patch("app.core.lib.common._is_system_stats_enabled")
     @patch("app.core.lib.object.updateProperty")
     @patch("app.core.lib.object.addObjectProperty")
-    def test_write_metric_forces_track_stats_false(self, mock_add, mock_update, mock_enabled):
+    @patch("app.core.lib.common._is_system_stats_metric_registered", return_value=True)
+    def test_write_metric_forces_track_stats_false(
+        self, mock_registered, mock_add, mock_update, mock_enabled
+    ):
         from app.core.lib.common import writeSystemStatsMetric
 
         mock_enabled.return_value = True
@@ -224,6 +227,8 @@ class TestSystemStatsCommonApi(unittest.TestCase):
         self.assertTrue(mock_update.called)
         _, kwargs = mock_update.call_args
         self.assertEqual(kwargs.get("track_stats"), False)
+        mock_add.assert_not_called()
+        mock_registered.assert_called()
 
     @patch("app.core.lib.common._is_system_stats_enabled")
     @patch("app.core.lib.object.updateProperty")
