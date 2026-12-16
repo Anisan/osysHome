@@ -29,9 +29,9 @@ class TestPropertyBindingChain(unittest.TestCase):
 
         self.plugin.changeLinkedProperty.side_effect = on_change
 
-    @patch("app.core.main.ObjectManager.getModulesByAction", return_value=[])
+    @patch("app.core.main.proxy_bus.getModulesByAction", return_value=[])
     @patch("app.core.main.ObjectManager.getModule")
-    @patch("app.core.main.ObjectManager.get_now_to_utc")
+    @patch("app.core.main.property_manager.get_now_to_utc")
     def test_set_property_notifies_linked_plugin(self, mock_now, get_module, _proxy):
         import datetime
 
@@ -72,9 +72,9 @@ class TestPropertyBindingChain(unittest.TestCase):
         self.assertEqual(self.received[0][1], "state")
         get_module.assert_called_with("FakeBind")
 
-    @patch("app.core.main.ObjectManager.getModulesByAction", return_value=[])
+    @patch("app.core.main.proxy_bus.getModulesByAction", return_value=[])
     @patch("app.core.main.ObjectManager.getModule")
-    @patch("app.core.main.ObjectManager.get_now_to_utc")
+    @patch("app.core.main.property_manager.get_now_to_utc")
     def test_property_method_invoked_on_change(self, mock_now, get_module, _proxy):
         import datetime
 

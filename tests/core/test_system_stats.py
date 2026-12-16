@@ -34,7 +34,7 @@ class TestBatchWriterInternalStats(unittest.TestCase):
         self.BatchWriter = BatchWriter
         self.ValueUpdate = ValueUpdate
         # Не писать в реальную БД (value_id=1/2 = SystemVar.Started/NeedRestart)
-        self._session_scope_patcher = patch('app.core.main.ObjectManager.session_scope')
+        self._session_scope_patcher = patch('app.core.main.batch_writer.session_scope')
         mock_session_scope = self._session_scope_patcher.start()
         mock_db_session = MagicMock()
         mock_ctx = MagicMock()
@@ -102,9 +102,9 @@ class TestTrackStats(unittest.TestCase):
         self.mock_property.type = "str"
         self.mock_property.params = None
 
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_set_value_track_stats_false(self, mock_bw, mock_user, mock_now):
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
@@ -116,9 +116,9 @@ class TestTrackStats(unittest.TestCase):
         prop_mgr.setValue("test", source="test", track_stats=False)
         self.assertEqual(prop_mgr.count_write, initial_write)
 
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_set_value_track_stats_true(self, mock_bw, mock_user, mock_now):
         mock_now.return_value = datetime.datetime.now()
         mock_user.username = None
@@ -129,7 +129,7 @@ class TestTrackStats(unittest.TestCase):
         prop_mgr.setValue("test", source="test", track_stats=True)
         self.assertEqual(prop_mgr.count_write, 1)
 
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_get_value_track_stats_false(self, mock_now):
         mock_now.return_value = datetime.datetime.now()
         from app.core.models.Clasess import Value

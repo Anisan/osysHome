@@ -23,7 +23,7 @@ class TestPropertyValidation(unittest.TestCase):
         """Настройка перед каждым тестом"""
         self.object_id = 1
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_int_min_validation(self, mock_now):
         """Тест валидации минимального значения для int"""
         mock_now.return_value = datetime.datetime.now()
@@ -52,7 +52,7 @@ class TestPropertyValidation(unittest.TestCase):
             prop_manager._decodeValue("101")
         self.assertIn("greater than maximum", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_int_max_validation(self, mock_now):
         """Тест валидации максимального значения для int"""
         mock_now.return_value = datetime.datetime.now()
@@ -75,7 +75,7 @@ class TestPropertyValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("1001")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_float_min_max_validation(self, mock_now):
         """Тест валидации min/max для float"""
         mock_now.return_value = datetime.datetime.now()
@@ -104,7 +104,7 @@ class TestPropertyValidation(unittest.TestCase):
             prop_manager._decodeValue("240.1")
         self.assertIn("greater than maximum", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_str_regexp_validation(self, mock_now):
         """Тест валидации строки по регулярному выражению"""
         mock_now.return_value = datetime.datetime.now()
@@ -135,7 +135,7 @@ class TestPropertyValidation(unittest.TestCase):
             prop_manager._decodeValue("@example.com")
         self.assertIn("does not match pattern", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_str_regexp_validation_code_format(self, mock_now):
         """Тест валидации формата кода (например, ABC-1234)"""
         mock_now.return_value = datetime.datetime.now()
@@ -166,7 +166,7 @@ class TestPropertyValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager._decodeValue("AB-1234")  # недостаточно букв
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_enum_validation(self, mock_now):
         """Тест валидации значений enum"""
         mock_now.return_value = datetime.datetime.now()
@@ -202,7 +202,7 @@ class TestPropertyValidation(unittest.TestCase):
             prop_manager._decodeValue("invalid")
         self.assertIn("not in allowed enum values", str(context.exception))
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_validation_skipped_on_init(self, mock_now):
         """Тест, что валидация пропускается при init=True"""
         mock_now.return_value = datetime.datetime.now()
@@ -222,7 +222,7 @@ class TestPropertyValidation(unittest.TestCase):
         result = prop_manager._decodeValue("150", init=True)
         self.assertEqual(result, 150)  # Значение принято без ошибки
 
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_int_init_coerces_float_string(self, mock_now):
         """При init=True int-свойство не падает на float-строке из БД."""
         mock_now.return_value = datetime.datetime.now()
@@ -239,9 +239,9 @@ class TestPropertyValidation(unittest.TestCase):
 
         self.assertEqual(prop_manager._decodeValue("23.5", init=True), 23)
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_set_value_with_validation_error(self, mock_batch_writer, mock_user, mock_now):
         """Тест установки значения с ошибкой валидации"""
         mock_now.return_value = datetime.datetime.now()
@@ -261,9 +261,9 @@ class TestPropertyValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager.setValue(150)  # Превышает max=100
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
-    @patch('app.core.main.ObjectManager.current_user')
-    @patch('app.core.main.ObjectManager._batch_writer')
+    @patch('app.core.main.property_manager.get_now_to_utc')
+    @patch('app.core.main.property_manager.current_user')
+    @patch('app.core.main.property_manager._batch_writer')
     def test_set_value_with_valid_constraints(self, mock_batch_writer, mock_user, mock_now):
         """Тест установки валидного значения с ограничениями"""
         mock_now.return_value = datetime.datetime.now()
@@ -286,7 +286,7 @@ class TestPropertyValidation(unittest.TestCase):
         self.assertEqual(prop_manager.value, 50)
         mock_batch_writer.add.assert_called_once()
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_multiple_constraints_combined(self, mock_now):
         """Тест комбинации нескольких ограничений"""
         mock_now.return_value = datetime.datetime.now()

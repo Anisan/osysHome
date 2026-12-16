@@ -13,7 +13,7 @@ from app.core.main.ObjectManager import BatchWriter, ValueUpdate, get_batch_writ
 
 class TestBatchWriterResilience(unittest.TestCase):
     def setUp(self):
-        self._session_scope_patcher = patch("app.core.main.ObjectManager.session_scope")
+        self._session_scope_patcher = patch("app.core.main.batch_writer.session_scope")
         mock_session_scope = self._session_scope_patcher.start()
         self.mock_db_session = MagicMock()
         mock_ctx = MagicMock()
@@ -23,9 +23,9 @@ class TestBatchWriterResilience(unittest.TestCase):
 
         # Не писать SystemStats в реальность
         self._stats_patches = [
-            patch("app.core.main.ObjectManager.writeCoreSystemStatsMetric"),
-            patch("app.core.main.ObjectManager.incrementCoreSystemStatsMetric"),
-            patch("app.core.main.ObjectManager.flushBufferedCoreSystemStatsMetrics"),
+            patch("app.core.main.batch_writer.writeCoreSystemStatsMetric"),
+            patch("app.core.main.batch_writer.incrementCoreSystemStatsMetric"),
+            patch("app.core.main.batch_writer.flushBufferedCoreSystemStatsMetrics"),
         ]
         for p in self._stats_patches:
             p.start()

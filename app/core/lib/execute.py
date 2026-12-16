@@ -1,5 +1,6 @@
 """Runtime helpers for executing method / CustomFunction Python code."""
 import ast
+import hashlib
 import io
 import re
 import sys
@@ -9,6 +10,11 @@ from types import CodeType
 from typing import Any, Dict, List, Optional, Tuple
 
 _METHOD_WRAPPER_NAME = "__osys_method_exec__"
+
+# Кэш скомпилированного кода методов: (filename, sha256(code)) -> CodeType
+_code_cache: Dict[Tuple[str, str], CodeType] = {}
+_code_cache_lock = threading.Lock()
+_CODE_CACHE_MAX = 512
 
 MODULE_NAMES = [
     "app.core.lib.common",
@@ -216,6 +222,41 @@ def compile_method_code(code: str, filename: str = "<string>") -> CodeType:
     return compile(tree, filename, "exec")
 
 
+def invalidate_method_code_cache(filename: Optional[str] = None) -> None:
+    """Drop compiled method cache entries.
+
+    Args:
+        filename: If set, drop only entries for this virtual filename;
+            otherwise clear the whole cache.
+    """
+    with _code_cache_lock:
+        if filename is None:
+            _code_cache.clear()
+            return
+        for key in [k for k in _code_cache if k[0] == filename]:
+            del _code_cache[key]
+
+
+def get_compiled_method_code(code: str, filename: str = "<string>") -> CodeType:
+    """Return cached ``CodeType`` for method source, compiling on miss."""
+    code = code or ""
+    digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    key = (filename, digest)
+    with _code_cache_lock:
+        cached = _code_cache.get(key)
+        if cached is not None:
+            return cached
+    code_obj = compile_method_code(code, filename)
+    with _code_cache_lock:
+        if key not in _code_cache:
+            if len(_code_cache) >= _CODE_CACHE_MAX:
+                # FIFO: удалить самый старый ключ
+                oldest = next(iter(_code_cache))
+                del _code_cache[oldest]
+            _code_cache[key] = code_obj
+        return _code_cache[key]
+
+
 def execute_and_capture_output(
     code: str,
     variables: dict,
@@ -239,7 +280,8 @@ def execute_and_capture_output(
         return "", False
 
     try:
-        environment = dict(_get_runtime_environment())
+        # Shallow copy достаточно: привязки модулей общие, locals пишутся в этот dict
+        environment = _get_runtime_environment().copy()
     except Exception as e:
         return f"Failed to build environment: {str(e)}", True
 
@@ -261,7 +303,7 @@ def execute_and_capture_output(
     environment['print'] = custom_print
 
     try:
-        code_obj = compile_method_code(code, code_filename)
+        code_obj = get_compiled_method_code(code, code_filename)
         exec(code_obj, environment)
         output = buffer.getvalue()
     except Exception as e:

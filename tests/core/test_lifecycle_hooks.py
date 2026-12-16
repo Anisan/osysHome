@@ -51,17 +51,28 @@ class TestLifecycleHooks(unittest.TestCase):
         self.storage._invoke_lifecycle(om, "onInit")
         mock_call.assert_not_called()
 
+    def _mock_session(self, mock_session_scope, db_obj=None):
+        """Изолированный mock DB-session (filter + filter_by), без влияния на глобальный storage."""
+        mock_session = MagicMock()
+        mock_session_scope.return_value.__enter__.return_value = mock_session
+        mock_session_scope.return_value.__exit__.return_value = None
+        query = mock_session.query.return_value
+        if db_obj is not None:
+            query.filter.return_value.one_or_none.return_value = db_obj
+            query.filter_by.return_value.one_or_none.return_value = db_obj
+            query.order_by.return_value.all.return_value = [db_obj]
+            query.all.return_value = [db_obj]
+        return mock_session
+
     @patch("app.core.main.ObjectsStorage.get_now_to_utc")
     @patch("app.core.main.ObjectsStorage.session_scope")
     def test_get_object_by_name_calls_on_init_once(self, mock_session_scope, mock_now):
         mock_now.return_value = datetime.datetime.now()
         om = self._make_om("lazy_obj")
 
-        mock_session = MagicMock()
-        mock_session_scope.return_value.__enter__.return_value = mock_session
         mock_db_obj = Mock()
         mock_db_obj.name = "lazy_obj"
-        mock_session.query.return_value.filter_by.return_value.one_or_none.return_value = mock_db_obj
+        self._mock_session(mock_session_scope, mock_db_obj)
 
         with patch.object(self.storage, "_createObjectManager", return_value=om):
             with patch.object(self.storage, "_invoke_lifecycle") as mock_lifecycle:
@@ -78,10 +89,9 @@ class TestLifecycleHooks(unittest.TestCase):
         new_om = self._make_om("reload_obj")
         self.storage.objects["reload_obj"] = old_om
 
-        mock_session = MagicMock()
-        mock_session_scope.return_value.__enter__.return_value = mock_session
         mock_db_obj = Mock()
         mock_db_obj.name = "reload_obj"
+        mock_session = self._mock_session(mock_session_scope, mock_db_obj)
 
         with patch.object(self.storage, "_createObjectManager", return_value=new_om):
             with patch("app.core.main.ObjectManager.ObjectManager.clear_runtime") as mock_clear:
@@ -92,18 +102,17 @@ class TestLifecycleHooks(unittest.TestCase):
                     self.assertEqual(calls[1], (new_om, "onInit"))
                     mock_clear.assert_called_once()
 
+    @patch("app.core.main.ObjectManager.flush_batch_writer_sync")
     @patch("app.core.main.ObjectsStorage.get_now_to_utc")
     @patch("app.core.main.ObjectsStorage.session_scope")
-    def test_reload_object_loads_new_object(self, mock_session_scope, mock_now):
+    def test_reload_object_loads_new_object(self, mock_session_scope, mock_now, _flush):
         mock_now.return_value = datetime.datetime.now()
         om = self._make_om("new_obj")
 
-        mock_session = MagicMock()
-        mock_session_scope.return_value.__enter__.return_value = mock_session
         mock_db_obj = Mock()
         mock_db_obj.id = 42
         mock_db_obj.name = "new_obj"
-        mock_session.query.return_value.filter.return_value.one_or_none.return_value = mock_db_obj
+        self._mock_session(mock_session_scope, mock_db_obj)
 
         with patch.object(self.storage, "_createObjectManager", return_value=om):
             with patch.object(self.storage, "_invoke_lifecycle") as mock_lifecycle:
@@ -111,20 +120,19 @@ class TestLifecycleHooks(unittest.TestCase):
                 self.assertIs(self.storage.objects["new_obj"], om)
                 mock_lifecycle.assert_called_once_with(om, "onInit")
 
+    @patch("app.core.main.ObjectManager.flush_batch_writer_sync")
     @patch("app.core.main.ObjectsStorage.get_now_to_utc")
     @patch("app.core.main.ObjectsStorage.session_scope")
-    def test_reload_object_refreshes_cached_object(self, mock_session_scope, mock_now):
+    def test_reload_object_refreshes_cached_object(self, mock_session_scope, mock_now, _flush):
         mock_now.return_value = datetime.datetime.now()
         old_om = self._make_om("reload_obj")
         new_om = self._make_om("reload_obj")
         self.storage.objects["reload_obj"] = old_om
 
-        mock_session = MagicMock()
-        mock_session_scope.return_value.__enter__.return_value = mock_session
         mock_db_obj = Mock()
         mock_db_obj.id = 7
         mock_db_obj.name = "reload_obj"
-        mock_session.query.return_value.filter.return_value.one_or_none.return_value = mock_db_obj
+        self._mock_session(mock_session_scope, mock_db_obj)
 
         with patch.object(self.storage, "_createObjectManager", return_value=new_om):
             with patch("app.core.main.ObjectManager.ObjectManager.clear_runtime"):
@@ -153,9 +161,12 @@ class TestLifecycleHooks(unittest.TestCase):
             self.assertNotIn("gone_obj", self.storage.objects)
             mock_lifecycle.assert_called_once_with(om, "onStop")
 
-    def test_runtime_map_items_triggers_sync_missing(self):
+    def test_runtime_map_items_does_not_auto_sync_missing(self):
+        """Enumeration идёт по RAM-кэшу; полный sync — только через sync_missing/ensure_all_loaded."""
         with patch.object(self.storage, "sync_missing", return_value=0) as mock_sync:
             list(self.storage.objects.items())
+            mock_sync.assert_not_called()
+            self.storage.ensure_all_loaded()
             mock_sync.assert_called_once()
 
     @patch("app.core.main.ObjectsStorage.get_now_to_utc")

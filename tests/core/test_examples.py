@@ -15,7 +15,7 @@ from app.core.models.Clasess import Property, Value, Object
 class TestExamples(unittest.TestCase):
     """Примеры использования для документации"""
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_example_temperature_sensor(self, mock_now):
         """Пример: Датчик температуры с ограничениями"""
         mock_now.return_value = datetime.datetime.now()
@@ -40,7 +40,7 @@ class TestExamples(unittest.TestCase):
         prop_manager.value_id = 1  # Устанавливаем value_id для сохранения
         
         # Установка валидного значения
-        with patch('app.core.main.ObjectManager._batch_writer'):
+        with patch('app.core.main.property_manager._batch_writer'):
             prop_manager.setValue(23.5)
             self.assertEqual(prop_manager.value, 23.5)
         
@@ -51,7 +51,7 @@ class TestExamples(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager.setValue(-60.0)  # Ниже минимума
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_example_enum_switch(self, mock_now):
         """Пример: Переключатель с enum значениями"""
         mock_now.return_value = datetime.datetime.now()
@@ -73,7 +73,7 @@ class TestExamples(unittest.TestCase):
         prop_manager.value_id = 1
         
         # Установка валидных значений
-        with patch('app.core.main.ObjectManager._batch_writer'):
+        with patch('app.core.main.property_manager._batch_writer'):
             prop_manager.setValue("0")
             self.assertEqual(prop_manager.value, "0")
             
@@ -84,7 +84,7 @@ class TestExamples(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager.setValue("3")  # Не существует в enum
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_example_email_validation(self, mock_now):
         """Пример: Валидация email адреса"""
         mock_now.return_value = datetime.datetime.now()
@@ -103,7 +103,7 @@ class TestExamples(unittest.TestCase):
         prop_manager.value_id = 1
         
         # Валидные email
-        with patch('app.core.main.ObjectManager._batch_writer'):
+        with patch('app.core.main.property_manager._batch_writer'):
             prop_manager.setValue("user@example.com")
             self.assertEqual(prop_manager.value, "user@example.com")
             
@@ -117,7 +117,7 @@ class TestExamples(unittest.TestCase):
         with self.assertRaises(ValueError):
             prop_manager.setValue("@example.com")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_example_read_only_property(self, mock_now):
         """Пример: Read-only свойство"""
         mock_now.return_value = datetime.datetime.now()
@@ -142,7 +142,7 @@ class TestExamples(unittest.TestCase):
         with self.assertRaises(PermissionError):
             prop_manager.setValue("2.0.0")
     
-    @patch('app.core.main.ObjectManager.get_now_to_utc')
+    @patch('app.core.main.property_manager.get_now_to_utc')
     def test_example_default_value(self, mock_now):
         """Пример: Использование значения по умолчанию"""
         mock_now.return_value = datetime.datetime.now()
@@ -167,7 +167,7 @@ class TestExamples(unittest.TestCase):
         
         # После установки значения default_value больше не используется
         prop_manager.value_id = 1  # Имитируем существующую запись в БД
-        with patch('app.core.main.ObjectManager._batch_writer'):
+        with patch('app.core.main.property_manager._batch_writer'):
             prop_manager.setValue(75)
             self.assertEqual(prop_manager.value, 75)
 

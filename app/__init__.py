@@ -3,7 +3,7 @@ import os
 import json
 from collections import OrderedDict
 from importlib import import_module
-from flask import Flask, request, render_template, current_app, session, has_app_context, jsonify, got_request_exception, abort, redirect, url_for
+from flask import Flask, request, render_template, current_app, session, has_app_context, has_request_context, jsonify, got_request_exception, abort, redirect, url_for
 from werkzeug.exceptions import HTTPException
 # import flask_monitoringdashboard as dashboard
 from flask_login import current_user
@@ -259,9 +259,15 @@ def ensure_language_loaded(app, lang):
     return True
 
 def get_current_language():
-    """Определяет текущий язык"""
-    if not has_app_context():
-        return current_app.config.get('DEFAULT_LANGUAGE','en')
+    """Определяет текущий язык.
+    Без request-контекста (фоновые задачи/Scheduler) — Config.DEFAULT_LANGUAGE.
+    """
+    from app.configuration import Config
+
+    default_lang = getattr(Config, 'DEFAULT_LANGUAGE', 'en') or 'en'
+
+    if not has_app_context() or not has_request_context():
+        return default_lang
 
     # 1. Из параметра URL
     lang = request.args.get('lang')
@@ -278,14 +284,22 @@ def get_current_language():
     if browser_lang:
         return browser_lang
 
-    # 4. Язык по умолчанию
-    return current_app.config.get('DEFAULT_LANGUAGE','en')
+    # 4. Язык по умолчанию из Config
+    return default_lang
+
 
 def safe_translate(key, lang=None):
-    """Безопасный перевод с проверкой контекста"""
+    """Безопасный перевод с проверкой контекста.
+    Работает при app_context без request (Scheduler, фоновые задачи).
+    """
     if not has_app_context():
         return key
-    return translate(key, lang)
+    try:
+        return translate(key, lang)
+    except RuntimeError:
+        # На случай обращения к request/session вне контекста
+        return key
+
 
 def translate(key, lang=None):
     """Основная функция перевода"""
@@ -357,6 +371,11 @@ def _resolve_public_access(view_func, http_method):
 
 def _is_public_endpoint(request):
     if request.endpoint in _PUBLIC_ENDPOINTS:
+        return True
+    endpoint = request.endpoint or ''
+    # Статика плагинов (Blueprint static: "<name>.static") должна быть доступна
+    # до авторизации — иначе публичные страницы не получат свои JS/CSS.
+    if endpoint.endswith('.static'):
         return True
     view_func = current_app.view_functions.get(request.endpoint)
     return _resolve_public_access(view_func, request.method)

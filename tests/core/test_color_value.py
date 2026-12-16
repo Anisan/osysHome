@@ -224,7 +224,7 @@ class TestColorPropertyManagerDefaultScales(unittest.TestCase):
             "sat_scale": 100,
         })
 
-    @patch("app.core.main.ObjectManager.get_now_to_utc")
+    @patch("app.core.main.property_manager.get_now_to_utc")
     def test_hs_read_write_default_scales(self, mock_now):
         from app.core.main.ObjectManager import PropertyManager
 
@@ -235,7 +235,7 @@ class TestColorPropertyManagerDefaultScales(unittest.TestCase):
         self.assertEqual(value["hue"], 226)
         self.assertEqual(value["saturation"], 67)
 
-    @patch("app.core.main.ObjectManager.get_now_to_utc")
+    @patch("app.core.main.property_manager.get_now_to_utc")
     def test_color_temp_kelvin_read_write(self, mock_now):
         from app.core.main.ObjectManager import PropertyManager
 

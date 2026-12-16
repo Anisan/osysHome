@@ -48,6 +48,6 @@ database:
     cache_size: -65536
 ```
 
-History always keeps every change point — limit chatty sensors via property `history` days / `0`. Prefer `cache.type: simple`. Keep PostgreSQL/MySQL data directories off microSD; use server settings such as `synchronous_commit=off` / `innodb_flush_log_at_trx_commit=2` only if you accept durability trade-offs.
+By default history keeps every change point — limit chatty sensors via property `history` days / `0` and/or `params.history_optimize` (write filters + background rollup; see PARAMS_DOCUMENTATION). After large deletes, reclaim disk space with manual **VACUUM / OPTIMIZE** on **xray → DB**. Prefer `cache.type: simple`. Keep PostgreSQL/MySQL data directories off microSD; use server settings such as `synchronous_commit=off` / `innodb_flush_log_at_trx_commit=2` only if you accept durability trade-offs.
 
 **Stop/restart:** `app/graceful_shutdown.py` flushes `BatchWriter` on SIGTERM/SIGINT and before WebSocket `restart_system` (`os._exit`). See the RU guide for the full table. Power loss / SIGKILL still loses the current flush window.

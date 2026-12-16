@@ -355,6 +355,8 @@ class ConfigLoader(object):
         db_config = self._config_data.get('database', {})
         self.SQLALCHEMY_ECHO = db_config.get('sqlalchemy_echo', False)
         self.SQLALCHEMY_POOL_SIZE = db_config.get('pool_size', 20)
+        # Для PostgreSQL/MySQL: пересоздание соединений после простоя (сек.)
+        self.SQLALCHEMY_POOL_RECYCLE = db_config.get('pool_recycle', 280)
         # connection_string: null / '' / отсутствует → SQLite по db_name
         connection_string = db_config.get('connection_string', None)
         if isinstance(connection_string, str):
